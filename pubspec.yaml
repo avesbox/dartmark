@@ -4,20 +4,18 @@ version: 1.0.0
 publish_to: none 
 
 environment:
-  sdk: ^3.9.0
+  sdk: ^3.13.0
 
 # Add regular dependencies here.
 dependencies:
-  zard: ^1.1.3
-  tyto: ^0.0.3
-  acanthis: ^1.6.0
-  luthor: ^0.18.0
-  ez_validator: ^0.3.7
-  ack: ^0.1.2
+  zard: ^1.4.0
+  acanthis: ^2.1.0
+  luthor: ^1.1.0
+  ez_validator: ^1.0.1
+  ack: ^1.7.1
   yaml: ^3.1.3
   vine: ^1.8.0
-  json_schema_builder: ^0.1.5
-  system_resources_2: ^2.2.2
+  json_schema_builder: ^0.1.7
 
 dev_dependencies:
   lints: ^5.0.0

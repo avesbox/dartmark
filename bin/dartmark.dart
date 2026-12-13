@@ -3,9 +3,14 @@ import 'dart:io';
 import 'package:dartmark/src/executor.dart';
 
 Future<void> main(List<String> arguments) async {
-  final httpConfigs = _discoverHttpConfigs();
-  final validationConfigs = _discoverValidationConfigs();
-  final ormConfigs = _discoverOrmConfigs();
+  final runAll = arguments.isEmpty;
+  final httpConfigs =
+      (runAll || arguments.contains('--http')) ? _discoverHttpConfigs() : const <String>[];
+  final validationConfigs = (runAll || arguments.contains('--validation'))
+      ? _discoverValidationConfigs()
+      : const <String>[];
+  final ormConfigs =
+      (runAll || arguments.contains('--orm')) ? _discoverOrmConfigs() : const <String>[];
   final Executor executor = Executor(
     validationConfigs: validationConfigs,
     httpConfigs: httpConfigs,

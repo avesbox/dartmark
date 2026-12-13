@@ -1,19 +1,19 @@
 name: 'acanthis'
-description: Acanthis is a simple and easy to use validation library for Dart. It is inspired by Zod although it is not a port of it. Acanthis is tailored to the Dart language and its features and is type-safe and composable.
+description: Runtime data validation for Dart and Flutter (VM, AOT, Web, and Wasm). Define reusable schemas, parse typed values, transform input, and report structured issues.
 publisher: Avesbox
 publisherUrl: https://avesbox.com
 repository: https://github.com/avesbox/acanthis
-homepage: https://acanthis.avesbox.com
+homepage: https://acanthis.dev
 features:
-  - title: Built-in validators
-    description: 60+ built-in validators for common use cases, such as strings, numbers, arrays, objects, and more.
-  - title: JSON Schema
-    description: Generate JSON Schema from all your validators with one simple method.
-  - title: Async Validation
-    description: Validate your data against async validators to ensure validity even in the most complex scenarios.
-  - title: Metadata
-    description: Add all the information you need to your validators, including descriptions, examples, and more.
-  - title: Recursive Objects
-    description: Validate recursive objects with ease, allowing you to create even more complex data structures.
-  - title: Dependencies
-    description: Add dependencies between validators to ensure that your data is valid in all scenarios.
+  - title: Typed Schemas & Branding
+    description: Parse primitives, objects, records, unions, and Dart types directly into nominal extension types with zero runtime wrapper overhead.
+  - title: Live Validation
+    description: Incremental edit sessions with revision tracking, issue deltas, and debounced asynchronous checks for interactive forms.
+  - title: OpenAPI 3.1 & JSON Schema
+    description: Strict export and import for JSON Schema and OpenAPI 3.1 with schema registries and compatibility auditing.
+  - title: Structured Issues & i18n
+    description: Format diagnostics as field maps, trees, JSON, or wire-ready transport payloads with built-in message catalogs.
+  - title: Cross-field & Async Rules
+    description: Express sibling constraints, contextual cross-field checks, transformations, pipes, and cancellable async rules.
+  - title: Seeded Mocking & Analyzer Plugin
+    description: Generate deterministic validated test samples and catch schema input mistakes directly in your IDE.

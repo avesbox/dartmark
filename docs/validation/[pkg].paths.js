@@ -10,12 +10,12 @@ export default {
 			const content = fs.readFileSync(file, 'utf-8');
 			return JSON.parse(content.length === 0 ? '{}' : content);
 		})
-		return contents.filter((content) => content.id === 'validation')[0]?.['packages'].map((pkg) => {
+		return contents.filter((content) => content.id === 'validation')[0]?.['packages']?.map((pkg) => {
 			return {
 				params: {
 					pkg: pkg.name,
 				}
 			}
-		})
+		}) ?? []
   	}
 }

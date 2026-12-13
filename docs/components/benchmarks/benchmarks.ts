@@ -19,6 +19,8 @@ type HttpResult = {
 	logicalProcessors: number;
 	system: string;
 	memoryUsedBytes: number;
+	avgMemoryUsedBytes?: number;
+	idleMemoryBytes?: number;
 	memory: string;
 	rpsPercentage: number;
 	stability: number;
@@ -32,6 +34,9 @@ type HttpBenchmarks = {
 	results: HttpResult[];
 	date: string;
 	dart: string;
+	cpu?: string;
+	memory?: string;
+	system?: string;
 	packages: HttpPackage[]
 }
 
@@ -116,9 +121,15 @@ export class Mapper {
 
 	public getBenchmarksForValidation() {
 		const results = this.validationBenchmarks?.results || [];
-		const sortedResults = [...results].sort((a, b) => b.benchmarks[0].avgScore - a.benchmarks[0].avgScore);
+		const sortedResults = [...results].sort(
+			(a, b) => (b.benchmarks[0]?.avgScore ?? 0) - (a.benchmarks[0]?.avgScore ?? 0),
+		);
+		const topScore = sortedResults[0]?.benchmarks[0]?.avgScore ?? 0;
 		for (let i = 0; i < sortedResults.length; i++) {
-			sortedResults[i].benchmarks[0].avgScorePercentage = (sortedResults[i].benchmarks[0].avgScore / sortedResults[0].benchmarks[0].avgScore) * 100;
+			const bench = sortedResults[i].benchmarks[0];
+			if (bench) {
+				bench.avgScorePercentage = topScore > 0 ? (bench.avgScore / topScore) * 100 : 0;
+			}
 		}
 		return sortedResults.slice(0, 6);
 	}

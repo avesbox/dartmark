@@ -32,7 +32,10 @@ class HttpRunConfig {
     return HttpRunConfig(
       command: map['command'] as String,
       args: (map['args'] as YamlList?)?.cast<String>().toList() ?? const [],
-      env: (map['env'] as YamlMap?)?.map((key, value) => MapEntry(key.toString(), value.toString())) ?? const {},
+      env: (map['env'] as YamlMap?)?.map(
+            (key, value) => MapEntry(key.toString(), value.toString()),
+          ) ??
+          const {},
     );
   }
 }
@@ -72,7 +75,9 @@ class HttpConfig {
     return HttpConfig(
       baseUrl: map['baseUrl'] as String,
       endpoint: map['endpoint'] as String,
-      waitForReady: HttpWaitForReadyConfig.fromYaml((map['waitForReady'] as YamlMap?) ?? YamlMap()),
+      waitForReady: HttpWaitForReadyConfig.fromYaml(
+        (map['waitForReady'] as YamlMap?) ?? YamlMap(),
+      ),
     );
   }
 }
@@ -148,7 +153,8 @@ class HttpLoadConfig {
       connections: (map['connections'] as num?)?.toInt() ?? 0,
       requests: (map['requests'] as num?)?.toInt(),
       timeoutSeconds: (map['timeoutSeconds'] as num?)?.toInt() ?? 5,
-      headers: (map['headers'] as YamlList?)?.cast<String>().toList() ?? const [],
+      headers:
+          (map['headers'] as YamlList?)?.cast<String>().toList() ?? const [],
       body: map['body'] as String?,
     );
   }
@@ -163,101 +169,64 @@ class OhaConfig {
   factory OhaConfig.fromYaml(YamlMap map) {
     return OhaConfig(
       binaryPath: map['binaryPath'] as String? ?? '/usr/local/bin/oha',
-      extraArgs: (map['extraArgs'] as YamlList?)?.cast<String>().toList() ?? const [],
+      extraArgs:
+          (map['extraArgs'] as YamlList?)?.cast<String>().toList() ?? const [],
     );
   }
 }
 
 class HttpBenchmarkConfig {
-  final String framework;
-  final String description;
-  final String publisher;
-  final String publisherUrl;
-  final String repository;
-  final String homepage;
+  final PackageMetadata metadata;
   final String projectPath;
-  final List<ConfigFeature> features;
   final HttpBuildConfig build;
   final HttpRunConfig run;
   final HttpConfig http;
   final HttpLoadConfig load;
   final OhaConfig oha;
-  final String? version;
 
   HttpBenchmarkConfig({
-    required this.framework,
+    required this.metadata,
     required this.projectPath,
-    required this.description,
-    required this.publisher,
-    required this.publisherUrl,
-    required this.repository,
-    required this.homepage,
     required this.build,
     required this.run,
     required this.http,
     required this.load,
     required this.oha,
-    this.features = const [],
-    this.version,
   });
 
+  String get framework => metadata.name;
+  String? get version => metadata.version;
+
   HttpBenchmarkConfig copyWith({
-    String? framework,
-    String? description,
-    String? publisher,
-    String? publisherUrl,
-    String? repository,
-    String? homepage,
+    PackageMetadata? metadata,
     String? projectPath,
-    List<ConfigFeature>? features,
     HttpBuildConfig? build,
     HttpRunConfig? run,
     HttpConfig? http,
     HttpLoadConfig? load,
     OhaConfig? oha,
-    String? version,
   }) {
     return HttpBenchmarkConfig(
-      framework: framework ?? this.framework,
+      metadata: metadata ?? this.metadata,
       projectPath: projectPath ?? this.projectPath,
-      description: description ?? this.description,
-      publisher: publisher ?? this.publisher,
-      publisherUrl: publisherUrl ?? this.publisherUrl,
-      repository: repository ?? this.repository,
-      homepage: homepage ?? this.homepage,
       build: build ?? this.build,
       run: run ?? this.run,
       http: http ?? this.http,
       load: load ?? this.load,
       oha: oha ?? this.oha,
-      features: features ?? this.features,
-      version: version ?? this.version,
     );
   }
 
   factory HttpBenchmarkConfig.fromYaml(File file) {
-    final content = file.readAsStringSync();
-    final yaml = loadYaml(content) as YamlMap;
+    final yaml = loadYaml(file.readAsStringSync()) as YamlMap;
     return HttpBenchmarkConfig(
-      framework: yaml['framework'] as String,
+      metadata: PackageMetadata.fromYaml(yaml, nameKey: 'framework'),
       projectPath: yaml['projectPath'] as String,
-      description: yaml['description'] as String? ?? '',
-      publisher: yaml['publisher'] as String? ?? '',
-      publisherUrl: yaml['publisherUrl'] as String? ?? '',
-      repository: yaml['repository'] as String? ?? '',
-      homepage: yaml['homepage'] as String? ?? '',
-      features: (yaml['features'] as YamlList? ?? const [])
-          .map((f) => ConfigFeature(
-                title: f['title'] as String,
-                description: f['description'] as String,
-              ))
-          .toList(),
       build: HttpBuildConfig.fromYaml(yaml['build'] as YamlMap),
       run: HttpRunConfig.fromYaml(yaml['run'] as YamlMap),
       http: HttpConfig.fromYaml(yaml['http'] as YamlMap),
       load: HttpLoadConfig.fromYaml(yaml['load'] as YamlMap),
       oha: OhaConfig.fromYaml((yaml['oha'] as YamlMap?) ?? YamlMap()),
-      version: yaml['version']?.toString(),
     );
   }
 }

@@ -2,146 +2,164 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartmark/src/orm_config.dart';
+import 'package:dartmark/src/package.dart';
 
 class OrmBenchmarkResult {
-	final String framework;
-	final int durationMs;
-	final int exitCode;
-	final String? version;
-	final Map<String, dynamic> metrics;
-	final Map<String, dynamic> environment;
+  final String framework;
+  final int durationMs;
+  final int exitCode;
+  final String? version;
+  final int memoryUsedBytes;
+  final int avgMemoryUsedBytes;
+  final int size;
+  final Map<String, dynamic> metrics;
+  final Map<String, dynamic> environment;
 
-	OrmBenchmarkResult({
-		required this.framework,
-		required this.durationMs,
-		required this.exitCode,
-		required this.version,
-		required this.metrics,
-		required this.environment,
-	});
+  OrmBenchmarkResult({
+    required this.framework,
+    required this.durationMs,
+    required this.exitCode,
+    required this.version,
+    required this.memoryUsedBytes,
+    required this.avgMemoryUsedBytes,
+    required this.size,
+    required this.metrics,
+    required this.environment,
+  });
 
-	Map<String, dynamic> toMap() => {
-				'framework': framework,
-				'durationMs': durationMs,
-				'exitCode': exitCode,
-				'version': version ?? 'unknown',
-				...environment,
-				...metrics,
-			};
+  Map<String, dynamic> toMap() => {
+        'framework': framework,
+        'durationMs': durationMs,
+        'exitCode': exitCode,
+        'version': version ?? 'unknown',
+        'memoryUsedBytes': memoryUsedBytes,
+        'avgMemoryUsedBytes': avgMemoryUsedBytes,
+        'size': size,
+        ...environment,
+        ...metrics,
+      };
 }
 
 class OrmRunner {
-	Future<OrmBenchmarkResult> run(OrmBenchmarkConfig config) async {
-		await _build(config);
+  Future<OrmBenchmarkResult> run(OrmBenchmarkConfig config) async {
+    final buildSize = await _build(config);
 
-		final stopwatch = Stopwatch()..start();
-		final result = await Process.run(
-			config.run.command,
-			config.run.args,
-			workingDirectory: config.projectPath,
-			environment: {
-				...Platform.environment,
-				...config.run.env,
-			},
-			runInShell: false,
-		);
-		stopwatch.stop();
+    final stopwatch = Stopwatch()..start();
+    final process = await Process.start(
+      config.run.command,
+      config.run.args,
+      workingDirectory: config.projectPath,
+      environment: {
+        ...Platform.environment,
+        ...config.run.env,
+      },
+      runInShell: false,
+    );
 
-		if (result.exitCode != 0) {
-			throw StateError('ORM benchmark failed: ${result.stderr}');
-		}
+    final memoryMonitor = ProcessMemoryMonitor(process.pid);
+    await memoryMonitor.start();
 
-		return OrmBenchmarkResult(
-			framework: config.framework,
-			durationMs: stopwatch.elapsedMilliseconds,
-			exitCode: result.exitCode,
-			version: config.version,
-			metrics: _parseMetrics(result.stdout as String),
-			environment: _collectEnvironment(),
-		);
-	}
+    final stdoutFuture = utf8.decoder.bind(process.stdout).join();
+    final stderrFuture = utf8.decoder.bind(process.stderr).join();
+    final exitCode = await process.exitCode;
+    final memSummary = await memoryMonitor.stop();
+    stopwatch.stop();
 
-	Future<void> _build(OrmBenchmarkConfig config) async {
-		final pubGet = await Process.run(
-			'dart',
-			['pub', 'get'],
-			workingDirectory: config.projectPath,
-		);
+    final stdout = await stdoutFuture;
+    final stderr = await stderrFuture;
 
-		if (pubGet.exitCode != 0) {
-			throw StateError('Dependency resolution failed: ${pubGet.stderr}');
-		}
+    if (exitCode != 0) {
+      throw StateError('ORM benchmark failed: $stderr');
+    }
 
-		final build = await Process.run(
-			config.build.command,
-			config.build.args,
-			workingDirectory: config.projectPath,
-		);
+    return OrmBenchmarkResult(
+      framework: config.framework,
+      durationMs: stopwatch.elapsedMilliseconds,
+      exitCode: exitCode,
+      version: config.version,
+      memoryUsedBytes: memSummary.peakBytes,
+      avgMemoryUsedBytes: memSummary.avgBytes,
+      size: buildSize,
+      metrics: _parseMetrics(stdout),
+      environment: _collectEnvironment(),
+    );
+  }
 
-		if (build.exitCode != 0) {
-			throw StateError('Build failed: ${build.stderr}');
-		}
-	}
+  Future<int> _build(OrmBenchmarkConfig config) async {
+    final pubGet = await Process.run(
+      'dart',
+      ['pub', 'get'],
+      workingDirectory: config.projectPath,
+    );
 
-	Map<String, dynamic> _parseMetrics(String stdout) {
-		final trimmed = stdout.trim();
-		if (trimmed.isEmpty) {
-			return const <String, dynamic>{};
-		}
+    if (pubGet.exitCode != 0) {
+      throw StateError('Dependency resolution failed: ${pubGet.stderr}');
+    }
 
-		try {
-			final decoded = jsonDecode(trimmed);
-			if (decoded is Map<String, dynamic>) {
-				return decoded;
-			}
-		} catch (_) {
-			// fallback below – likely multiple JSON lines
-		}
+    final build = await Process.run(
+      config.build.command,
+      config.build.args,
+      workingDirectory: config.projectPath,
+    );
 
-		final lines = trimmed
-				.split('\n')
-				.map((line) => line.trim())
-				.where((line) => line.isNotEmpty)
-				.toList();
+    if (build.exitCode != 0) {
+      throw StateError('Build failed: ${build.stderr}');
+    }
 
-		final events = <Map<String, dynamic>>[];
-		for (final line in lines) {
-			try {
-				final decoded = jsonDecode(line);
-				if (decoded is Map<String, dynamic>) {
-					events.add(decoded);
-				}
-			} catch (_) {
-				// skip non-JSON lines
-			}
-		}
+    final executable = File(
+      '${config.projectPath}/${config.run.command}'
+          .replaceAll('/', Platform.pathSeparator),
+    );
+    return executable.existsSync() ? executable.lengthSync() : 0;
+  }
 
-		if (events.isEmpty) {
-			return {
-				'output': trimmed,
-			};
-		}
+  Map<String, dynamic> _parseMetrics(String stdout) {
+    final trimmed = stdout.trim();
+    if (trimmed.isEmpty) {
+      return const <String, dynamic>{};
+    }
 
-		if (events.length == 1) {
-			return events.first;
-		}
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+    } catch (_) {}
 
-		// Multiple JSON events – group by the 'name' field when present,
-		// otherwise use a positional key.
-		final merged = <String, dynamic>{};
-		for (var i = 0; i < events.length; i++) {
-			final event = events[i];
-			final key = event['name'] as String? ?? 'event_$i';
-			merged[key] = event;
-		}
-		return merged;
-	}
+    final events = <Map<String, dynamic>>[];
+    for (final rawLine in trimmed.split('\n')) {
+      final line = rawLine.trim();
+      if (line.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(line);
+        if (decoded is Map<String, dynamic>) {
+          events.add(decoded);
+        }
+      } catch (_) {}
+    }
 
-	Map<String, dynamic> _collectEnvironment() {
-		return {
-			'cpu': Platform.environment['PROCESSOR_IDENTIFIER'] ?? 'unknown',
-			'system': Platform.operatingSystemVersion,
-			'memory': Platform.environment['MEMORY'] ?? 'unknown',
-		};
-	}
+    if (events.isEmpty) {
+      return {'output': trimmed};
+    }
+    if (events.length == 1) {
+      return events.first;
+    }
+
+    final merged = <String, dynamic>{};
+    for (var i = 0; i < events.length; i++) {
+      final event = events[i];
+      final key = event['name'] as String? ?? 'event_$i';
+      merged[key] = event;
+    }
+    return merged;
+  }
+
+  Map<String, dynamic> _collectEnvironment() {
+    final env = collectHostEnvironment();
+    return {
+      'cpu': env.cpu,
+      'system': env.system,
+      'memory': env.memory,
+    };
+  }
 }

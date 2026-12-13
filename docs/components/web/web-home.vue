@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { motion } from 'motion-v'
-import { scrollVariants } from '../actions/scroll_variants'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Table, { Column } from '../table.vue'
+import ComparePanel, { CompareGroup, ComparePackageOption } from '../compare-panel.vue'
 import { Mapper } from '../benchmarks/benchmarks'
 import { QuestionIcon } from '../home/icons'
 
@@ -13,53 +12,160 @@ interface ToggleableColumn extends Column {
 const allColumns: ToggleableColumn[] = [
   { key: 'name', label: 'Package', default: true },
   { key: 'rps', label: 'RPS', align: 'right', sortable: true, sortDirection: 'desc', default: true },
-  { key: 'stability', label: 'STABILITY', align: 'right', sortable: true, sortDirection: 'desc', default: true },
+  { key: 'stability', label: 'STABILITY', align: 'right', sortable: true, sortDirection: 'asc', default: true },
   { key: 'latency', label: 'LATENCY', align: 'right', sortable: true, sortDirection: 'asc', default: true },
   { key: 'tailLatency', label: 'P99', align: 'right', sortable: true, sortDirection: 'asc' },
-	{ key: 'cpuUtilization', label: 'CPU', align: 'right', sortable: true, sortDirection: 'desc' },
+  { key: 'cpuUtilization', label: 'CPU', align: 'right', sortable: true, sortDirection: 'desc' },
   { key: 'throughput', label: 'THROUGHPUT', align: 'right', sortable: true, sortDirection: 'desc' },
   { key: 'coldStart', label: 'COLD START', align: 'right', sortable: true, sortDirection: 'asc', default: true },
-  { key: 'memory', label: 'MEMORY', align: 'right', sortable: true, sortDirection: 'asc', default: true },
+  { key: 'memory', label: 'PEAK MEM', align: 'right', sortable: true, sortDirection: 'asc', default: true },
+  { key: 'avgMemory', label: 'AVG MEM', align: 'right', sortable: true, sortDirection: 'asc' },
+  { key: 'idleMemory', label: 'IDLE MEM', align: 'right', sortable: true, sortDirection: 'asc' },
   { key: 'size', label: 'BINARY SIZE', align: 'right', sortable: true, sortDirection: 'asc', default: true },
 ]
 
-const visibleKeys = ref<Set<string>>(new Set(allColumns.filter(c => c.default).map(c => c.key)))
+const visibleKeys = ref<Set<string>>(new Set(allColumns.filter((c) => c.default).map((c) => c.key)))
 const selectedConcurrency = ref<number | null>(null)
 const concurrencyDropdownOpen = ref(false)
 const columnDropdownOpen = ref(false)
+const viewMode = ref<'leaderboard' | 'compare'>('leaderboard')
+const compareLeft = ref('')
+const compareRight = ref('')
 const columnDropdownRef = ref<HTMLElement | null>(null)
 const concurrencyDropdownRef = ref<HTMLElement | null>(null)
 
 const allData = ref<any[]>([])
 
-const myColumns = computed<Column[]>(() =>
-  allColumns.filter(c => visibleKeys.value.has(c.key))
-)
+const myColumns = computed<Column[]>(() => allColumns.filter((c) => visibleKeys.value.has(c.key)))
 
 const availableConcurrencies = computed<number[]>(() => {
-	const values = [...new Set(allData.value.map((record) => record.concurrency).filter((value) => value != null))]
-	return values.sort((a, b) => a - b)
+  const values = [...new Set(allData.value.map((record) => record.concurrency).filter((v) => v != null))]
+  return values.sort((a, b) => a - b)
 })
 
 const data = computed(() => {
-	if (selectedConcurrency.value == null) {
-		return allData.value
-	}
-
-	return allData.value.filter((record) => record.concurrency === selectedConcurrency.value)
+  if (selectedConcurrency.value == null) return allData.value
+  return allData.value.filter((record) => record.concurrency === selectedConcurrency.value)
 })
 
-const optionalColumns = computed(() =>
-  allColumns.filter(c => c.key !== 'name')
-)
+const comparePackages = computed<ComparePackageOption[]>(() => {
+  const http = Mapper.instance.backendBenchmarks
+  const byRps = [...(http?.results || [])]
+    .filter((r) => selectedConcurrency.value == null || r.concurrency === selectedConcurrency.value)
+    .sort((a, b) => b.rps - a.rps)
+  const seen = new Set<string>()
+  const list: ComparePackageOption[] = []
+  for (const r of byRps) {
+    if (seen.has(r.framework)) continue
+    seen.add(r.framework)
+    list.push({
+      id: r.framework,
+      version: r.version ? `v${r.version}` : undefined,
+      href: '/web/' + r.framework,
+    })
+  }
+  return list
+})
+
+const compareGroups = computed<CompareGroup[]>(() => {
+  const httpResults = Mapper.instance.backendBenchmarks?.results || []
+  const l = httpResults.find(
+    (r) => r.framework === compareLeft.value && r.concurrency === selectedConcurrency.value,
+  )
+  const r = httpResults.find(
+    (rec) => rec.framework === compareRight.value && rec.concurrency === selectedConcurrency.value,
+  )
+  const toMb = (b?: number) => (b && b > 0 ? Number((b / (1024 * 1024)).toFixed(2)) : null)
+
+  const memoryMetrics = [
+    { key: 'memory', label: 'Peak Memory (RSS)', unit: 'MB', leftValue: toMb(l?.memoryUsedBytes), rightValue: toMb(r?.memoryUsedBytes), higherIsBetter: false },
+  ]
+  if (l?.avgMemoryUsedBytes || r?.avgMemoryUsedBytes) {
+    memoryMetrics.push({
+      key: 'avgMemory',
+      label: 'Avg Memory (Load)',
+      unit: 'MB',
+      leftValue: toMb(l?.avgMemoryUsedBytes),
+      rightValue: toMb(r?.avgMemoryUsedBytes),
+      higherIsBetter: false,
+    })
+  }
+  if (l?.idleMemoryBytes || r?.idleMemoryBytes) {
+    memoryMetrics.push({
+      key: 'idleMemory',
+      label: 'Idle Memory',
+      unit: 'MB',
+      leftValue: toMb(l?.idleMemoryBytes),
+      rightValue: toMb(r?.idleMemoryBytes),
+      higherIsBetter: false,
+    })
+  }
+  memoryMetrics.push({
+    key: 'size',
+    label: 'AOT Binary Size',
+    unit: 'MB',
+    leftValue: toMb(l?.size),
+    rightValue: toMb(r?.size),
+    higherIsBetter: false,
+  })
+
+  return [
+    {
+      title: 'Throughput & Latency',
+      metrics: [
+        { key: 'rps', label: 'Requests / sec', unit: 'req/s', leftValue: l ? Number(l.rps.toFixed(2)) : null, rightValue: r ? Number(r.rps.toFixed(2)) : null, higherIsBetter: true },
+        { key: 'throughput', label: 'Data Throughput', unit: 'MB/s', leftValue: toMb(l?.throughput), rightValue: toMb(r?.throughput), higherIsBetter: true },
+        { key: 'latency', label: 'Average Latency', unit: 'ms', leftValue: l ? Number(l.latency.toFixed(2)) : null, rightValue: r ? Number(r.latency.toFixed(2)) : null, leftSub: l ? `P50 ${l.p50.toFixed(2)} ms` : undefined, rightSub: r ? `P50 ${r.p50.toFixed(2)} ms` : undefined, higherIsBetter: false },
+        { key: 'p99', label: 'P99 Tail Latency', unit: 'ms', leftValue: l ? Number(l.p99.toFixed(2)) : null, rightValue: r ? Number(r.p99.toFixed(2)) : null, leftSub: l ? `P95 ${l.p95.toFixed(2)} ms` : undefined, rightSub: r ? `P95 ${r.p95.toFixed(2)} ms` : undefined, higherIsBetter: false },
+      ],
+    },
+    {
+      title: 'Memory & Binary Footprint',
+      metrics: memoryMetrics,
+    },
+    {
+      title: 'Stability & Efficiency',
+      metrics: [
+        { key: 'stability', label: 'Stability (P99 / P95)', unit: 'x', leftValue: l ? Number(l.stability.toFixed(2)) : null, rightValue: r ? Number(r.stability.toFixed(2)) : null, higherIsBetter: false },
+        { key: 'coldStart', label: 'Cold Start', unit: 'ms', leftValue: l ? l.coldStartMs : null, rightValue: r ? r.coldStartMs : null, higherIsBetter: false },
+        { key: 'cpu', label: 'CPU Utilization', unit: '%', leftValue: l?.cpuUtilization != null ? Number(l.cpuUtilization.toFixed(2)) : null, rightValue: r?.cpuUtilization != null ? Number(r.cpuUtilization.toFixed(2)) : null, higherIsBetter: false },
+      ],
+    },
+  ]
+})
+
+const openCompareFor = (framework: string) => {
+  const ids = comparePackages.value.map((p) => p.id)
+  compareLeft.value = framework
+  if (!compareRight.value || compareRight.value === framework) {
+    compareRight.value = ids.find((id) => id !== framework) ?? framework
+  }
+  viewMode.value = 'compare'
+}
+
+const syncUrl = () => {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (viewMode.value === 'compare' && compareLeft.value && compareRight.value) {
+    url.searchParams.delete('compare')
+    url.searchParams.set('a', compareLeft.value)
+    url.searchParams.set('b', compareRight.value)
+  } else {
+    url.searchParams.delete('compare')
+    url.searchParams.delete('a')
+    url.searchParams.delete('b')
+  }
+  window.history.replaceState({}, '', url.toString())
+}
+
+watch([viewMode, compareLeft, compareRight], syncUrl)
+
+const optionalColumns = computed(() => allColumns.filter((c) => c.key !== 'name'))
 
 const toggleColumn = (key: string) => {
   const next = new Set(visibleKeys.value)
-  if (next.has(key)) {
-    next.delete(key)
-  } else {
-    next.add(key)
-  }
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
   visibleKeys.value = next
 }
 
@@ -67,306 +173,422 @@ const handleClickOutside = (event: MouseEvent) => {
   if (columnDropdownRef.value && !columnDropdownRef.value.contains(event.target as Node)) {
     columnDropdownOpen.value = false
   }
-
-	if (concurrencyDropdownRef.value && !concurrencyDropdownRef.value.contains(event.target as Node)) {
-	concurrencyDropdownOpen.value = false
-	}
+  if (concurrencyDropdownRef.value && !concurrencyDropdownRef.value.contains(event.target as Node)) {
+    concurrencyDropdownOpen.value = false
+  }
 }
 
-const specs = ref<any>([])
+const specs = ref<{ label: string; value: string }[]>([])
 const iconTrigger = ref<HTMLElement | null>(null)
 const tooltipVisible = ref(false)
 const tooltipPosition = ref({ top: 0, left: 0 })
 const tooltipId = 'stability-tooltip'
 
 const updateTooltipPosition = (target?: EventTarget | null) => {
-	const element = (target as HTMLElement | null) ?? iconTrigger.value
-	if (!element) {
-		return
-	}
-
-	const rect = element.getBoundingClientRect()
-	tooltipPosition.value = {
-		top: rect.bottom + 8,
-		left: rect.left,
-	}
+  const element = (target as HTMLElement | null) ?? iconTrigger.value
+  if (!element) return
+  const rect = element.getBoundingClientRect()
+  const maxLeft = Math.max(16, window.innerWidth - 352)
+  tooltipPosition.value = {
+    top: rect.bottom + 8,
+    left: Math.min(rect.left, maxLeft),
+  }
 }
 
 const showTooltip = (event?: MouseEvent | FocusEvent) => {
-	updateTooltipPosition(event?.currentTarget)
-	tooltipVisible.value = true
+  updateTooltipPosition(event?.currentTarget)
+  tooltipVisible.value = true
 }
 
 const hideTooltip = () => {
-	tooltipVisible.value = false
+  tooltipVisible.value = false
 }
 
 const syncTooltipPosition = () => {
-	if (!tooltipVisible.value) {
-		return
-	}
-
-	updateTooltipPosition()
+  if (!tooltipVisible.value) return
+  updateTooltipPosition()
 }
 
+const formatMb = (bytes?: number) => (bytes && bytes > 0 ? (bytes / (1024 * 1024)).toFixed(2) : 'N/A')
+
 onMounted(() => {
-	window.addEventListener('scroll', syncTooltipPosition, true)
-	window.addEventListener('resize', syncTooltipPosition)
-	document.addEventListener('click', handleClickOutside)
+  window.addEventListener('scroll', syncTooltipPosition, true)
+  window.addEventListener('resize', syncTooltipPosition)
+  document.addEventListener('click', handleClickOutside)
 
-	const records = Mapper.instance.backendBenchmarks?.results || []
-	for (const record of records) {
-		allData.value.push({
-			'name': record.framework,
-			'coldStart': record.coldStartMs,
-			'coldStart_unit': 'ms',
-			'rps': Number(record.rps).toFixed(2),
-			'rps_unit': 'req/s',
-			'latency': Number(record.latency).toFixed(2),
-			'latency_unit': 'ms',
-			'p50': Number(record.p50).toFixed(2),
-			'p50_unit': 'ms',
-			'p95': Number(record.p95).toFixed(2),
-			'p95_unit': 'ms',
-			'tailLatency': Number(record.p99).toFixed(2),
-			'tailLatency_unit': 'ms',
-			'stability_unit': 'x Jitter',
-			'stability': Number(record.stability).toFixed(2),
-			'nameUrl': '/web/' + record.framework,
-			'memory': record.memoryUsedBytes ? (record.memoryUsedBytes / (1024 * 1024)).toFixed(2) : 'N/A',
-			'memory_unit': 'MB',
-			'size': record.size ? (record.size / (1024 * 1024)).toFixed(2) : 'N/A',
-			'size_unit': 'MB',
-			'errors': record.errors ?? 0,
-			'concurrency': record.concurrency ?? 'N/A',
-			'cpuUtilization': record.cpuUtilization != null ? Number(record.cpuUtilization).toFixed(2) : 'N/A',
-			'cpuUtilization_unit': '%',
-			'throughput': record.throughput != null ? (record.throughput / (1024 * 1024)).toFixed(2) : 'N/A',
-			'throughput_unit': 'MB/s',
-		})
-	}
+  const http = Mapper.instance.backendBenchmarks
+  const records = http?.results || []
+  for (const record of records) {
+    allData.value.push({
+      name: record.framework,
+      coldStart: record.coldStartMs,
+      coldStart_unit: 'ms',
+      rps: Number(record.rps).toFixed(2),
+      rps_unit: 'req/s',
+      latency: Number(record.latency).toFixed(2),
+      latency_unit: 'ms',
+      p50: Number(record.p50).toFixed(2),
+      p50_unit: 'ms',
+      p95: Number(record.p95).toFixed(2),
+      p95_unit: 'ms',
+      tailLatency: Number(record.p99).toFixed(2),
+      tailLatency_unit: 'ms',
+      stability_unit: 'x',
+      stability: Number(record.stability).toFixed(2),
+      nameUrl: '/web/' + record.framework,
+      memory: formatMb(record.memoryUsedBytes),
+      memory_unit: 'MB',
+      avgMemory: formatMb(record.avgMemoryUsedBytes),
+      avgMemory_unit: 'MB',
+      idleMemory: formatMb(record.idleMemoryBytes),
+      idleMemory_unit: 'MB',
+      size: formatMb(record.size),
+      size_unit: 'MB',
+      errors: record.errors ?? 0,
+      concurrency: record.concurrency ?? 'N/A',
+      cpuUtilization: record.cpuUtilization != null ? Number(record.cpuUtilization).toFixed(2) : 'N/A',
+      cpuUtilization_unit: '%',
+      throughput: record.throughput != null ? (record.throughput / (1024 * 1024)).toFixed(2) : 'N/A',
+      throughput_unit: 'MB/s',
+    })
+  }
 
-	selectedConcurrency.value = availableConcurrencies.value[0] ?? null
+  selectedConcurrency.value = availableConcurrencies.value[0] ?? null
 
-	specs.value = [
-		{ label: 'DATE', value: new Date(Mapper.instance.validationBenchmarks?.date ?? new Date()).toLocaleDateString() ?? 'N/A' },
-		{ label: 'CPU', value: Mapper.instance.validationBenchmarks?.cpu ?? 'N/A' },
-		{ label: 'MEMORY', value: Mapper.instance.validationBenchmarks?.memory ?? 'N/A' },
-		{ label: 'OS', value: Mapper.instance.validationBenchmarks?.system ?? 'N/A' },
-		{ label: 'Dart', value: (Mapper.instance.validationBenchmarks?.dart ?? 'N/A').split(' ')[0] },
-		{ label: 'CPU Metric', value: 'Normalized host CPU %' },
-		{ label: 'Testing Tool', value: 'OHA 1.13.0' }
-	]
+  const sortedIds = [...records]
+    .filter((r) => r.concurrency === selectedConcurrency.value)
+    .sort((a, b) => b.rps - a.rps)
+    .map((r) => r.framework)
+  const params = new URLSearchParams(window.location.search)
+  const reqA = params.get('compare') ?? params.get('a')
+  const reqB = params.get('b')
+  compareLeft.value = reqA && sortedIds.includes(reqA) ? reqA : (sortedIds[0] ?? '')
+  compareRight.value =
+    reqB && sortedIds.includes(reqB) && reqB !== compareLeft.value
+      ? reqB
+      : (sortedIds.find((id) => id !== compareLeft.value) ?? compareLeft.value)
+  if (reqA || reqB) {
+    viewMode.value = 'compare'
+  }
+
+  const first = records[0]
+  specs.value = [
+    { label: 'DATE', value: http?.date ? new Date(http.date).toLocaleDateString() : 'N/A' },
+    { label: 'CPU', value: http?.cpu ?? first?.cpu ?? 'N/A' },
+    { label: 'MEMORY', value: http?.memory ?? first?.memory ?? 'N/A' },
+    { label: 'OS', value: http?.system ?? first?.system ?? 'N/A' },
+    { label: 'DART', value: (http?.dart ?? 'N/A').split(' ')[0] },
+    { label: 'MEMORY METRIC', value: 'Active-load sampled RSS / VmHWM' },
+    { label: 'TOOL', value: 'OHA 1.13.0' },
+  ]
 })
 
 onBeforeUnmount(() => {
-	window.removeEventListener('scroll', syncTooltipPosition, true)
-	window.removeEventListener('resize', syncTooltipPosition)
-	document.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('scroll', syncTooltipPosition, true)
+  window.removeEventListener('resize', syncTooltipPosition)
+  document.removeEventListener('click', handleClickOutside)
 })
 </script>
 
 <template>
-  <section class="py-32 relative grain">
+  <section class="dm-shell dm-page-head">
+    <div class="dm-head-grid">
+      <div>
+        <p class="dm-eyebrow">WEB BENCHMARKS</p>
+        <h1 class="dm-serif-title">Web Frameworks</h1>
+      </div>
+      <p class="dm-lead">
+        Concurrent HTTP JSON echo benchmarks comparing throughput, tail latency, CPU utilization, and active-load memory consumption across Dart server frameworks.
+      </p>
+    </div>
 
-      <div class="container mx-auto px-6">
-			<div class="grid lg:grid-cols-12 gap-8 mb-20">
-				<motion.div
-					:variants="scrollVariants.slideLeft"
-					initial="hidden"
-					whileInView="visible"
-					:inViewOptions="{ once: true, amount: 0.3 }"
-					:transition="{ duration: 0.6 }"
-					class="lg:col-span-4"
-				>
-					<div class="text-4xl md:text-5xl font-display font-bold leading-tight">Web Frameworks</div>
-				</motion.div>
-				<motion.div
-					:variants="scrollVariants.slideRight"
-					initial="hidden"
-					whileInView="visible"
-					:inViewOptions="{ once: true, amount: 0.3 }"
-					:transition="{ duration: 0.6, delay: 0.2 }"
-					class="lg:col-span-5 lg:col-start-7 flex items-end"
-				>
-					<p class="text-lg text-muted-foreground leading-relaxed">
-						This benchmark tests how fast a framework can perform concurrent HTTP requests and JSON serialization.
-					</p>
-				</motion.div>
-			</div>
-			<div class="flex flex-wrap justify-end gap-3 mb-4">
-				<div ref="concurrencyDropdownRef" class="relative">
-					<button
-						@click="concurrencyDropdownOpen = !concurrencyDropdownOpen"
-						class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border border-border rounded-md bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-					>
-						Concurrency: {{ selectedConcurrency ?? 'All' }}
-						<svg
-							:class="['h-3.5 w-3.5 transition-transform', concurrencyDropdownOpen ? 'rotate-180' : '']"
-							xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
-						>
-							<path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.584l3.71-4.354a.75.75 0 111.14.976l-4.25 5a.75.75 0 01-1.14 0l-4.25-5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-						</svg>
-					</button>
-					<div
-						v-if="concurrencyDropdownOpen"
-						class="absolute flex flex-col gap-2 right-0 mt-1.5 p-2 w-48 overflow-hidden rounded-md border border-border bg-background shadow-lg z-30"
-					>
-						<button
-							v-for="concurrency in availableConcurrencies"
-							:key="concurrency"
-							type="button"
-							class="flex w-full items-center justify-between px-3 py-2 text-xs hover:bg-muted/50 transition-colors"
-							@click="selectedConcurrency = concurrency; concurrencyDropdownOpen = false"
-						>
-							<span>Concurrency {{ concurrency }}</span>
-							<span v-if="selectedConcurrency === concurrency">✓</span>
-						</button>
-					</div>
-				</div>
-				<div ref="columnDropdownRef" class="relative">
-					<button
-						@click="columnDropdownOpen = !columnDropdownOpen"
-						class="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium border border-border rounded-md bg-background text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-					>
-						<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-						Columns
-						<svg
-							:class="['h-3.5 w-3.5 transition-transform', columnDropdownOpen ? 'rotate-180' : '']"
-							xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
-						>
-							<path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.584l3.71-4.354a.75.75 0 111.14.976l-4.25 5a.75.75 0 01-1.14 0l-4.25-5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-						</svg>
-					</button>
-					<div
-						v-if="columnDropdownOpen"
-						class="absolute right-0 mt-1.5 w-48 max-h-64 overflow-y-auto rounded-md border border-border bg-background shadow-lg z-30"
-					>
-						<label
-							v-for="col in optionalColumns"
-							:key="col.key"
-							class="flex items-center gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-muted/50 transition-colors"
-						>
-							<input
-								type="checkbox"
-								:checked="visibleKeys.has(col.key)"
-								@change="toggleColumn(col.key)"
-								class="rounded border-border accent-primary"
-							/>
-							<span class="text-foreground">{{ col.label }}</span>
-						</label>
-					</div>
-				</div>
-			</div>
-			<Table 
-				:columns="myColumns" 
-				:records="data" 
-				:initial-sort="{ key: 'rps', direction: 'desc' }"
-			>
-				<template #header-stability="{ column }">
-					<div class="relative flex items-center gap-1">
-						{{ column.label }} 
-						<span
-							ref="iconTrigger"
-							class="text-xs text-muted-foreground cursor-help"
-							tabindex="0"
-							aria-label="What does stability mean?"
-							:aria-describedby="tooltipVisible ? tooltipId : undefined"
-							@mouseenter="showTooltip"
-							@mouseleave="hideTooltip"
-							@focus="showTooltip"
-							@blur="hideTooltip"
-						>
-							<QuestionIcon />
-						</span>
-					</div>
-				</template>
-				<template #cell-name="{ record, value }">
-					<a
-						:href="record.nameUrl"
-						class="text-primary hover:underline"
-					>
-						{{ value }}
-					</a>
-				</template>
-				<template #cell-rps="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.rps_unit }}</span>
-					</span>
-				</template>
-				<template #cell-stability="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.stability_unit }}</span>
-					</span>
-				</template>
-				<template #cell-latency="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.latency_unit }}</span>
-					</span>
-				</template>
-				<template #cell-p50="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.p50_unit }}</span>
-					</span>
-				</template>
-				<template #cell-p95="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.p95_unit }}</span>
-					</span>
-				</template>
-				<template #cell-tailLatency="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.tailLatency_unit }}</span>
-					</span>
-				</template>
-				<template #cell-coldStart="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.coldStart_unit }}</span>
-					</span>
-				</template>
-				<template #cell-throughput="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.throughput_unit }}</span>
-					</span>
-				</template>
-				<template #cell-cpuUtilization="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.cpuUtilization_unit }}</span>
-					</span>
-				</template>
-				<template #cell-memory="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.memory_unit }}</span>
-					</span>
-				</template>
-				<template #cell-size="{ record, value }">
-					<span>
-						{{ value }} <span class="text-xs text-muted-foreground">{{ record.size_unit }}</span>
-					</span>
-				</template>
-			</Table>
-			<div class="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-muted-foreground">
-				<span v-for="spec in specs" :key="spec.label">
-					<span class="text-foreground/60">{{ spec.label }}</span>
-					{{ spec.value }}
-				</span>
-			</div>
-			<teleport to="body">
-				<div
-					v-if="tooltipVisible"
-					:id="tooltipId"
-					class="pointer-events-none fixed z-[70] w-max max-w-[min(22rem,calc(100vw-2rem))] rounded-md border border-border bg-background px-3 py-2 text-left text-xs leading-relaxed text-muted-foreground whitespace-normal break-words shadow-lg"
-					:style="{ top: `${tooltipPosition.top}px`, left: `${tooltipPosition.left}px` }"
-					role="tooltip"
-				>
-					The stability score is calculated as the ratio of the 50th percentile latency to the 99th percentile latency. The closer this value is to 1, the more stable the framework is under load, indicating consistent performance across requests.
-				</div>
-			</teleport>
-    	</div>
-    </section>
+    <div class="dm-toolbar">
+      <div class="dm-segmented" role="tablist" aria-label="View mode">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="viewMode === 'leaderboard'"
+          class="dm-seg-btn"
+          :class="{ 'is-active': viewMode === 'leaderboard' }"
+          @click="viewMode = 'leaderboard'"
+        >
+          Leaderboard
+        </button>
+        <button
+          v-if="comparePackages.length >= 2"
+          type="button"
+          role="tab"
+          :aria-selected="viewMode === 'compare'"
+          class="dm-seg-btn"
+          :class="{ 'is-active': viewMode === 'compare' }"
+          @click="viewMode = 'compare'"
+        >
+          ⇄ Compare
+        </button>
+      </div>
+
+      <div class="dm-toolbar-right">
+        <div ref="concurrencyDropdownRef" class="relative">
+          <button @click="concurrencyDropdownOpen = !concurrencyDropdownOpen" class="dm-control-btn">
+            Concurrency: {{ selectedConcurrency ?? 'All' }}
+            <span aria-hidden="true">{{ concurrencyDropdownOpen ? '▴' : '▾' }}</span>
+          </button>
+          <div v-if="concurrencyDropdownOpen" class="dm-dropdown">
+            <button
+              v-for="concurrency in availableConcurrencies"
+              :key="concurrency"
+              type="button"
+              class="dm-dropdown-item"
+              @click="selectedConcurrency = concurrency; concurrencyDropdownOpen = false"
+            >
+              <span>Concurrency {{ concurrency }}</span>
+              <span v-if="selectedConcurrency === concurrency" class="dm-check">✓</span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="viewMode === 'leaderboard'" ref="columnDropdownRef" class="relative">
+          <button @click="columnDropdownOpen = !columnDropdownOpen" class="dm-control-btn">
+            Columns
+            <span aria-hidden="true">{{ columnDropdownOpen ? '▴' : '▾' }}</span>
+          </button>
+          <div v-if="columnDropdownOpen" class="dm-dropdown">
+            <label v-for="col in optionalColumns" :key="col.key" class="dm-dropdown-item">
+              <span class="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  :checked="visibleKeys.has(col.key)"
+                  @change="toggleColumn(col.key)"
+                  class="dm-checkbox"
+                />
+                <span>{{ col.label }}</span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ComparePanel
+      v-if="viewMode === 'compare' && comparePackages.length >= 2"
+      eyebrow="HEAD-TO-HEAD · WEB FRAMEWORKS"
+      :context-label="selectedConcurrency != null ? `Concurrency ${selectedConcurrency}` : undefined"
+      :packages="comparePackages"
+      v-model:left="compareLeft"
+      v-model:right="compareRight"
+      :groups="compareGroups"
+    />
+
+    <Table
+      v-else
+      :columns="myColumns"
+      :records="data"
+      :initial-sort="{ key: 'rps', direction: 'desc' }"
+    >
+      <template #header-stability="{ column }">
+        <span class="inline-flex items-center gap-1">
+          {{ column.label }}
+          <span
+            ref="iconTrigger"
+            class="dm-help-icon"
+            tabindex="0"
+            aria-label="What does stability mean?"
+            :aria-describedby="tooltipVisible ? tooltipId : undefined"
+            @mouseenter="showTooltip"
+            @mouseleave="hideTooltip"
+            @focus="showTooltip"
+            @blur="hideTooltip"
+          >
+            <QuestionIcon class="w-3.5! h-3.5!" />
+          </span>
+        </span>
+      </template>
+      <template #cell-name="{ record, value }">
+        <span class="dm-name-cell">
+          <a :href="record.nameUrl" class="dm-pkg-link">{{ value }}</a>
+          <button
+            v-if="comparePackages.length >= 2"
+            type="button"
+            class="dm-row-cmp"
+            :title="`Compare ${value}`"
+            @click="openCompareFor(value)"
+          >
+            vs
+          </button>
+        </span>
+      </template>
+      <template #cell-rps="{ record, value }">
+        {{ value }} <span class="dm-unit">{{ record.rps_unit }}</span>
+      </template>
+      <template #cell-stability="{ record, value }">
+        {{ value }}<span class="dm-unit">{{ record.stability_unit }}</span>
+      </template>
+      <template #cell-latency="{ record, value }">
+        {{ value }} <span class="dm-unit">{{ record.latency_unit }}</span>
+      </template>
+      <template #cell-tailLatency="{ record, value }">
+        {{ value }} <span class="dm-unit">{{ record.tailLatency_unit }}</span>
+      </template>
+      <template #cell-coldStart="{ record, value }">
+        {{ value }} <span class="dm-unit">{{ record.coldStart_unit }}</span>
+      </template>
+      <template #cell-throughput="{ record, value }">
+        {{ value }} <span class="dm-unit">{{ record.throughput_unit }}</span>
+      </template>
+      <template #cell-cpuUtilization="{ record, value }">
+        {{ value }}<span class="dm-unit">{{ record.cpuUtilization_unit }}</span>
+      </template>
+      <template #cell-memory="{ record, value }">
+        {{ value }} <span v-if="value !== 'N/A'" class="dm-unit">{{ record.memory_unit }}</span>
+      </template>
+      <template #cell-avgMemory="{ record, value }">
+        {{ value }} <span v-if="value !== 'N/A'" class="dm-unit">{{ record.avgMemory_unit }}</span>
+      </template>
+      <template #cell-idleMemory="{ record, value }">
+        {{ value }} <span v-if="value !== 'N/A'" class="dm-unit">{{ record.idleMemory_unit }}</span>
+      </template>
+      <template #cell-size="{ record, value }">
+        {{ value }} <span v-if="value !== 'N/A'" class="dm-unit">{{ record.size_unit }}</span>
+      </template>
+    </Table>
+
+    <div class="dm-specs">
+      <span v-for="spec in specs" :key="spec.label">
+        <strong>{{ spec.label }}</strong>{{ spec.value }}
+      </span>
+    </div>
+
+    <teleport to="body">
+      <div
+        v-if="tooltipVisible"
+        :id="tooltipId"
+        class="dm-tooltip"
+        :style="{ top: `${tooltipPosition.top}px`, left: `${tooltipPosition.left}px` }"
+        role="tooltip"
+      >
+        Tail jitter ratio (P99 / P95 latency). Values closer to 1.0x indicate more consistent latency under load.
+      </div>
+    </teleport>
+  </section>
 </template>
+
 <style scoped>
-.border-border {
-	border-color: hsl(var(--border));
+.dm-head-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 32px;
+  margin-bottom: 36px;
+}
+.dm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.dm-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dm-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  gap: 3px;
+}
+.dm-seg-btn {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.dm-seg-btn:hover {
+  color: var(--vp-c-text-1);
+}
+.dm-seg-btn.is-active {
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(48, 43, 41, 0.08);
+}
+.dm-dropdown-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--vp-c-text-1);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.dm-dropdown-item:hover {
+  background: var(--vp-c-brand-soft);
+}
+.dm-check {
+  color: var(--vp-c-brand-1);
+  font-weight: 700;
+}
+.dm-checkbox {
+  accent-color: var(--vp-c-brand-1);
+}
+.dm-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.dm-pkg-link {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+  text-decoration: none;
+}
+.dm-pkg-link:hover {
+  text-decoration: underline;
+}
+.dm-row-cmp {
+  padding: 2px 7px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vp-c-text-3);
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.dm-row-cmp:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+}
+.dm-unit {
+  font-size: 11px;
+  color: var(--vp-c-text-3);
+}
+.dm-help-icon {
+  color: var(--vp-c-text-3);
+  cursor: help;
+  display: inline-flex;
+}
+.dm-help-icon:hover {
+  color: var(--vp-c-brand-1);
+}
+@media (max-width: 767px) {
+  .dm-head-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 </style>

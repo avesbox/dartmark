@@ -31,38 +31,21 @@ const toComparableNumber = (value: unknown): number | null => {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return value
   }
-
   if (typeof value === 'string') {
-    const trimmedValue = value.trim()
-
-    if (!trimmedValue) {
-      return null
-    }
-
-    const normalizedValue = trimmedValue.replace(/,/g, '')
-
-    if (!/^-?\d+(\.\d+)?$/.test(normalizedValue)) {
-      return null
-    }
-
-    const parsedValue = Number(normalizedValue)
-    return Number.isFinite(parsedValue) ? parsedValue : null
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    const normalized = trimmed.replace(/,/g, '')
+    if (!/^-?\d+(\.\d+)?$/.test(normalized)) return null
+    const parsed = Number(normalized)
+    return Number.isFinite(parsed) ? parsed : null
   }
-
   return null
 }
 
 const resolveInitialSort = () => {
-  if (!props.initialSort) {
-    return { key: null, direction: 'asc' as const }
-  }
-
+  if (!props.initialSort) return { key: null, direction: 'asc' as const }
   const column = props.columns.find((col) => col.key === props.initialSort?.key)
-
-  if (!column || !column.sortable) {
-    return { key: null, direction: 'asc' as const }
-  }
-
+  if (!column || !column.sortable) return { key: null, direction: 'asc' as const }
   return {
     key: column.key,
     direction: props.initialSort.direction ?? getDefaultDirection(column),
@@ -80,57 +63,38 @@ const sortRecords = (a: any, b: any, direction: 'asc' | 'desc') => {
 
   const numericA = toComparableNumber(a)
   const numericB = toComparableNumber(b)
-
   if (numericA !== null && numericB !== null) {
     return direction === 'asc' ? numericA - numericB : numericB - numericA
   }
+  if (numericA !== null) return -1
+  if (numericB !== null) return 1
 
-  const normalizedA = String(a)
-  const normalizedB = String(b)
-  const compare = normalizedA.localeCompare(normalizedB, undefined, {
+  const compare = String(a).localeCompare(String(b), undefined, {
     numeric: true,
     sensitivity: 'base',
   })
-
   return direction === 'asc' ? compare : -compare
 }
 
 const sortedRecords = computed(() => {
-  if (!activeSortKey.value) {
-    return props.records
-  }
-
+  if (!activeSortKey.value) return props.records
   const sortKey = activeSortKey.value
   const direction = activeSortDirection.value
-
-  return [...props.records].sort((recordA, recordB) =>
-    sortRecords(recordA[sortKey], recordB[sortKey], direction),
-  )
+  return [...props.records].sort((a, b) => sortRecords(a[sortKey], b[sortKey], direction))
 })
 
 const handleSort = (column: Column) => {
-  if (!column.sortable) {
-    return
-  }
-
+  if (!column.sortable) return
   if (activeSortKey.value === column.key) {
     activeSortDirection.value = activeSortDirection.value === 'asc' ? 'desc' : 'asc'
     return
   }
-
   activeSortKey.value = column.key
   activeSortDirection.value = getDefaultDirection(column)
 }
 
 const getAriaSort = (column: Column) => {
-  if (!column.sortable) {
-    return 'none'
-  }
-
-  if (activeSortKey.value !== column.key) {
-    return 'none'
-  }
-
+  if (!column.sortable || activeSortKey.value !== column.key) return 'none'
   return activeSortDirection.value === 'asc' ? 'ascending' : 'descending'
 }
 
@@ -141,31 +105,26 @@ const handleInput = (rowIndex: number, columnKey: string, event: Event) => {
 </script>
 
 <template>
-  <div class="border border-border rounded-lg overflow-hidden w-full overflow-x-auto">
-    <table class="w-full text-sm text-left">
-      <thead class="text-xs text-muted-foreground uppercase bg-muted/50 border-b border-border">
+  <div class="dm-table-wrap">
+    <table class="dm-table">
+      <thead>
         <tr>
-          <th 
-            v-for="col in columns" 
+          <th
+            v-for="col in columns"
             :key="col.key"
-            class="px-4 py-3 font-display whitespace-nowrap"
-            :class="{
-              'text-left': col.align === 'left' || !col.align,
-              'text-center': col.align === 'center',
-              'text-right': col.align === 'right'
-            }"
+            :class="[col.align === 'right' ? 'is-right' : col.align === 'center' ? 'is-center' : 'is-left']"
             :aria-sort="getAriaSort(col)"
           >
             <button
               v-if="col.sortable"
               type="button"
-              class="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+              class="dm-sort-btn"
               @click="handleSort(col)"
             >
               <slot :name="`header-${col.key}`" :column="col">
                 {{ col.label }}
               </slot>
-              <span v-if="activeSortKey === col.key" aria-hidden="true">
+              <span v-if="activeSortKey === col.key" class="dm-sort-arrow" aria-hidden="true">
                 {{ activeSortDirection === 'asc' ? '↑' : '↓' }}
               </span>
             </button>
@@ -178,20 +137,11 @@ const handleInput = (rowIndex: number, columnKey: string, event: Event) => {
         </tr>
       </thead>
       <tbody>
-        <tr 
-          v-for="(record, rowIndex) in sortedRecords" 
-          :key="rowIndex"
-          class="border-b border-border transition-colors hover:bg-muted/50 last:border-0"
-        >
-          <td 
-            v-for="col in columns" 
+        <tr v-for="(record, rowIndex) in sortedRecords" :key="rowIndex">
+          <td
+            v-for="col in columns"
             :key="col.key"
-            class="px-4 py-3"
-            :class="{
-              'text-left': col.align === 'left' || !col.align,
-              'text-center': col.align === 'center',
-              'text-right': col.align === 'right'
-            }"
+            :class="[col.align === 'right' ? 'is-right' : col.align === 'center' ? 'is-center' : 'is-left']"
           >
             <slot :name="`cell-${col.key}`" :value="record[col.key]" :record="record" :index="rowIndex">
               <template v-if="col.editable">
@@ -199,12 +149,7 @@ const handleInput = (rowIndex: number, columnKey: string, event: Event) => {
                   type="text"
                   :value="record[col.key]"
                   @input="handleInput(rowIndex, col.key, $event)"
-                  class="w-full bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none transition-colors px-1 py-0.5"
-                  :class="{
-                    'text-left': col.align === 'left' || !col.align,
-                    'text-center': col.align === 'center',
-                    'text-right': col.align === 'right'
-                  }"
+                  class="dm-table-input"
                 />
               </template>
               <template v-else>
@@ -214,7 +159,7 @@ const handleInput = (rowIndex: number, columnKey: string, event: Event) => {
           </td>
         </tr>
         <tr v-if="!sortedRecords || sortedRecords.length === 0">
-          <td :colspan="columns.length" class="px-4 py-8 text-center text-muted-foreground">
+          <td :colspan="columns.length" class="dm-table-empty">
             No data available
           </td>
         </tr>
@@ -222,8 +167,81 @@ const handleInput = (rowIndex: number, columnKey: string, event: Event) => {
     </table>
   </div>
 </template>
+
 <style scoped>
-.border-border {
-	border-color: hsl(var(--border))
+.dm-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  background: var(--vp-c-bg-elv);
+}
+.dm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.dm-table thead {
+  background: var(--vp-c-bg-soft);
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.dm-table th {
+  padding: 12px 16px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+}
+.dm-table tbody tr {
+  border-bottom: 1px solid var(--vp-c-divider);
+  transition: background 0.12s ease;
+}
+.dm-table tbody tr:last-child {
+  border-bottom: none;
+}
+.dm-table tbody tr:hover {
+  background: var(--vp-c-brand-soft);
+}
+.dm-table td {
+  padding: 14px 16px;
+  color: var(--vp-c-text-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.is-left { text-align: left; }
+.is-center { text-align: center; }
+.is-right { text-align: right; }
+.dm-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.dm-sort-btn:hover {
+  color: var(--vp-c-brand-1);
+}
+.dm-sort-arrow {
+  color: var(--vp-c-brand-1);
+}
+.dm-table-empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--vp-c-text-3);
+}
+.dm-table-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--vp-c-divider);
+  color: inherit;
 }
 </style>

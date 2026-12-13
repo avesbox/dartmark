@@ -89,21 +89,20 @@ export default defineConfig({
   },
   ignoreDeadLinks: true,
   themeConfig: {
-    // footer: {
-    //   copyright: 'Copyright © 2025 Francesco Vallone',
-    //   message: 'Built with 💙 and Dart 🎯 | One of the 🐤 of <a href="https://github.com/avesbox">Avesbox</a>',
-    // },
-    // https://vitepress.dev/reference/default-theme-config
+    footer: {
+      copyright: 'Copyright © 2024–2026 Avesbox',
+      message: 'Built by <a href="https://github.com/avesbox">Avesbox</a> · Made for Dart & Flutter',
+    },
     logo: '/logo.png',
     search: undefined,
     nav: [
-      { text: 'Validation Benchmarks', link: '/validation/' },
-      { text: 'Web Benchmarks', link: '/web/' },
+      { text: 'Web Frameworks', link: '/web/' },
+      { text: 'Validation', link: '/validation/' },
     ],
     sidebar: [],
     socialLinks: [
       { icon: 'github', link: 'https://github.com/avesbox' },
-      { icon: 'twitter', link: 'https://twitter.com/avesboxx'},
+      { icon: 'x', link: 'https://x.com/avesboxx' },
       { icon: 'discord', link: 'https://discord.gg/zydgnJ3ksJ' }
     ],
   },

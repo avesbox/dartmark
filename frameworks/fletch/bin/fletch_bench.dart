@@ -7,7 +7,6 @@ Future<void> main() async {
   final host =
       Platform.environment['HOST'] ?? InternetAddress.loopbackIPv4.address;
   final app = Fletch(
-    requestTimeout: null, // disable per-request Timer — no timeout infra in bench
   );
 
   app.get('/health', (req, res) => res.text('ok'));

@@ -1,202 +1,171 @@
-import 'dart:convert';
-
-import 'package:tyto/tyto.dart';
-import 'package:dartmark/src/objects.dart';
 import 'package:dartmark/src/package.dart';
 import 'package:vine/vine.dart';
 
-final parseFlatObjectValidator = vine.compile(
-  vine.object({
-    'number': vine.number().positive(),
-    'negNumber': vine.number().negative(),
-    'infiniteNumber': vine.number(),
-    'string': vine.string(),
-    'longString': vine.string(),
-    'boolean': vine.boolean(),
-  }),
-);
-
-final parseNestedObjectValidator = vine.compile(
-  vine.object({
-    'number': vine.number().positive(),
-    'negNumber': vine.number().negative(),
-    'infiniteNumber': vine.number(),
-    'string': vine.string(),
-    'longString': vine.string(),
-    'boolean': vine.boolean(),
-    'deeplyNested': vine.object({
-      'foo': vine.string(),
-      'num': vine.number(),
-      'bool': vine.boolean(),
-    }),
-  }),
-);
-
-final parseDeeplyNestedObjectValidator = vine.compile(
-  vine.object({
-    'number': vine.number().positive(),
-    'negNumber': vine.number().negative(),
-    'infiniteNumber': vine.number(),
-    'string': vine.string(),
-    'longString': vine.string(),
-    'boolean': vine.boolean(),
-    'deeplyNested': vine.object({
-      'foo': vine.string(),
-      'num': vine.number(),
-      'bool': vine.boolean(),
-      'deeplyNested2': vine.object({
-        'foo2': vine.string(),
-        'num2': vine.number(),
-        'bool2': vine.boolean(),
+Validator _compileFlatObject() => vine.compile(
+      vine.object({
+        'number': vine.number().integer(),
+        'negNumber': vine.number().integer(),
+        'infiniteNumber': vine.number().double(),
+        'string': vine.string(),
+        'longString': vine.string(),
+        'boolean': vine.boolean(),
       }),
-    }),
-  }),
-);
+    );
 
-final parseFlatArrayValidator = vine.compile(
-  vine.array(
-    vine.object({
-      'number': vine.number().positive(),
-      'negNumber': vine.number().negative(),
-      'infiniteNumber': vine.number(),
-      'string': vine.string(),
-      'longString': vine.string(),
-      'boolean': vine.boolean(),
-    }),
-  ),
-);
-
-final parseNestedArrayValidator = vine.compile(
-  vine.array(
-    vine.object({
-      'number': vine.number().positive(),
-      'negNumber': vine.number().negative(),
-      'infiniteNumber': vine.number(),
-      'string': vine.string(),
-      'longString': vine.string(),
-      'boolean': vine.boolean(),
-      'deeplyNested': vine.array(
-        vine.object({
+Validator _compileNestedObject() => vine.compile(
+      vine.object({
+        'number': vine.number().integer(),
+        'negNumber': vine.number().integer(),
+        'infiniteNumber': vine.number().double(),
+        'string': vine.string(),
+        'longString': vine.string(),
+        'boolean': vine.boolean(),
+        'deeplyNested': vine.object({
           'foo': vine.string(),
-          'num': vine.number(),
+          'num': vine.number().integer(),
           'bool': vine.boolean(),
         }),
-      ),
-    }),
-  ),
-);
+      }),
+    );
 
-final parseDeeplyNestedArrayValidator = vine.compile(
-  vine.array(
-    vine.object({
-      'number': vine.number().positive(),
-      'negNumber': vine.number().negative(),
-      'infiniteNumber': vine.number(),
-      'string': vine.string(),
-      'longString': vine.string(),
-      'boolean': vine.boolean(),
-      'deeplyNested': vine.array(
-        vine.object({
+Validator _compileDeeplyNestedObject() => vine.compile(
+      vine.object({
+        'number': vine.number().integer(),
+        'negNumber': vine.number().integer(),
+        'infiniteNumber': vine.number().double(),
+        'string': vine.string(),
+        'longString': vine.string(),
+        'boolean': vine.boolean(),
+        'deeplyNested': vine.object({
           'foo': vine.string(),
-          'num': vine.number(),
+          'num': vine.number().integer(),
           'bool': vine.boolean(),
-          'deeplyNested2': vine.array(
+          'deeplyNested2': vine.object({
+            'foo2': vine.string(),
+            'num2': vine.number().integer(),
+            'bool2': vine.boolean(),
+          }),
+        }),
+      }),
+    );
+
+Validator _compileFlatArray() => vine.compile(
+      vine.array(
+        vine.object({
+          'number': vine.number().integer(),
+          'negNumber': vine.number().integer(),
+          'infiniteNumber': vine.number().double(),
+          'string': vine.string(),
+          'longString': vine.string(),
+          'boolean': vine.boolean(),
+        }),
+      ),
+    );
+
+Validator _compileNestedArray() => vine.compile(
+      vine.array(
+        vine.object({
+          'number': vine.number().integer(),
+          'negNumber': vine.number().integer(),
+          'infiniteNumber': vine.number().double(),
+          'string': vine.string(),
+          'longString': vine.string(),
+          'boolean': vine.boolean(),
+          'deeplyNested': vine.array(
             vine.object({
-              'foo2': vine.string(),
-              'num2': vine.number(),
-              'bool2': vine.boolean(),
+              'foo': vine.string(),
+              'num': vine.number().integer(),
+              'bool': vine.boolean(),
             }),
           ),
         }),
       ),
-    }),
-  ),
-);
+    );
+
+Validator _compileDeeplyNestedArray() => vine.compile(
+      vine.array(
+        vine.object({
+          'number': vine.number().integer(),
+          'negNumber': vine.number().integer(),
+          'infiniteNumber': vine.number().double(),
+          'string': vine.string(),
+          'longString': vine.string(),
+          'boolean': vine.boolean(),
+          'deeplyNested': vine.array(
+            vine.object({
+              'foo': vine.string(),
+              'num': vine.number().integer(),
+              'bool': vine.boolean(),
+              'deeplyNested2': vine.array(
+                vine.object({
+                  'foo2': vine.string(),
+                  'num2': vine.number().integer(),
+                  'bool2': vine.boolean(),
+                }),
+              ),
+            }),
+          ),
+        }),
+      ),
+    );
+
+final parseFlatObjectValidator = _compileFlatObject();
+final parseNestedObjectValidator = _compileNestedObject();
+final parseDeeplyNestedObjectValidator = _compileDeeplyNestedObject();
+final parseFlatArrayValidator = _compileFlatArray();
+final parseNestedArrayValidator = _compileNestedArray();
+final parseDeeplyNestedArrayValidator = _compileDeeplyNestedArray();
 
 class VineBench extends Package {
   @override
-  void parseFlatObject(Map<String, dynamic> json) {
-    parseFlatObjectValidator.validate(json);
-  }
+  String get name => 'vine';
 
   @override
-  void parseNestedObject(Map<String, dynamic> json) {
-    parseNestedObjectValidator.validate(json);
-  }
+  Object? parseFlatObject(Map<String, dynamic> json) =>
+      parseFlatObjectValidator.validate(json);
 
   @override
-  void parseDeeplyNestedObject(Map<String, dynamic> json) {
-    parseDeeplyNestedObjectValidator.validate(json);
-  }
+  Object? parseNestedObject(Map<String, dynamic> json) =>
+      parseNestedObjectValidator.validate(json);
 
   @override
-  void parseFlatArray(List<Map<String, dynamic>> json) {
-    parseFlatArrayValidator.validate(json);
-  }
+  Object? parseDeeplyNestedObject(Map<String, dynamic> json) =>
+      parseDeeplyNestedObjectValidator.validate(json);
 
   @override
-  void parseNestedArray(List<Map<String, dynamic>> json) {
-    parseNestedArrayValidator.validate(json);
-  }
+  Object? parseFlatArray(List<Map<String, dynamic>> json) =>
+      parseFlatArrayValidator.validate(json);
 
   @override
-  void parseDeeplyNestedArray(List<Map<String, dynamic>> json) {
-    parseDeeplyNestedArrayValidator.validate(json);
-  }
+  Object? parseNestedArray(List<Map<String, dynamic>> json) =>
+      parseNestedArrayValidator.validate(json);
 
   @override
-  Future<void> run() async {
-    final suite = Suite();
-    suite.add(
-      OpsBenchmarkBase(
-        'flat_object',
-        group: 'vine',
-        onRun: () async => parseFlatObject(flatObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'nested_object',
-        group: 'vine',
-        onRun: () async => parseNestedObject(nestedObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'deeply_nested_object',
-        group: 'vine',
-        onRun: () async => parseDeeplyNestedObject(deeplyNestedObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'flat_array',
-        group: 'vine',
-        onRun: () async => parseFlatArray(flatArray),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'nested_array',
-        group: 'vine',
-        onRun: () async => parseNestedArray(nestedArray),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'deeply_nested_array',
-        group: 'vine',
-        onRun: () async => parseDeeplyNestedArray(deeplyNestedArray),
-      ),
-    );
-    final results = await suite.run();
-    for (final result in results) {
-      print(jsonEncode(result.toMap()));
+  Object? parseDeeplyNestedArray(List<Map<String, dynamic>> json) =>
+      parseDeeplyNestedArrayValidator.validate(json);
+
+  // Vine 1.8.0 retains failure diagnostics on a compiled validator instance,
+  // so invalid-input preflight runs against a fresh validator.
+  @override
+  bool rejectsInvalid(String caseName, Object payload) {
+    final fresh = switch (caseName) {
+      'flat_object' => _compileFlatObject(),
+      'nested_object' => _compileNestedObject(),
+      'deeply_nested_object' => _compileDeeplyNestedObject(),
+      'flat_array' => _compileFlatArray(),
+      'nested_array' => _compileNestedArray(),
+      'deeply_nested_array' => _compileDeeplyNestedArray(),
+      _ => throw ArgumentError('Unknown benchmark case: $caseName'),
+    };
+    try {
+      fresh.validate(payload);
+      return false;
+    } catch (_) {
+      return true;
     }
   }
 }
 
-void main() {
-  final vine = VineBench();
-  vine.run();
+Future<void> main() async {
+  await VineBench().run();
 }

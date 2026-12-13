@@ -1,0 +1,7 @@
+.git
+**/.dart_tool
+**/node_modules
+**/.vitepress/cache
+**/.vitepress/dist
+**/build
+**/bin/*.exe

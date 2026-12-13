@@ -1,198 +1,125 @@
-import 'dart:convert';
-
-import 'package:luthor/luthor.dart';
-import 'package:tyto/tyto.dart';
-import 'package:dartmark/src/objects.dart';
 import 'package:dartmark/src/package.dart';
+import 'package:luthor/luthor.dart';
 
 final flatObjectSchema = l.schema({
-  'number': l.number(),
-  'negNumber': l.number(),
-  'infiniteNumber': l.number(),
-  'string': l.string(),
-  'longString': l.string(),
-  'boolean': l.boolean(),
-});
+  'number': l.int().required(),
+  'negNumber': l.int().required(),
+  'infiniteNumber': l.double().required(),
+  'string': l.string().required(),
+  'longString': l.string().required(),
+  'boolean': l.bool().required(),
+}).required();
 
 final nestedObjectSchema = l.schema({
-  'number': l.number(),
-  'negNumber': l.number(),
-  'infiniteNumber': l.number(),
-  'string': l.string(),
-  'longString': l.string(),
-  'boolean': l.boolean(),
+  'number': l.int().required(),
+  'negNumber': l.int().required(),
+  'infiniteNumber': l.double().required(),
+  'string': l.string().required(),
+  'longString': l.string().required(),
+  'boolean': l.bool().required(),
   'deeplyNested': l.schema({
-    'foo': l.string(),
-    'num': l.number(),
-    'bool': l.boolean(),
-  }),
-});
+    'foo': l.string().required(),
+    'num': l.int().required(),
+    'bool': l.bool().required(),
+  }).required(),
+}).required();
 
 final deeplyNestedObjectSchema = l.schema({
-  'number': l.number(),
-  'negNumber': l.number(),
-  'infiniteNumber': l.number(),
-  'string': l.string(),
-  'longString': l.string(),
-  'boolean': l.boolean(),
+  'number': l.int().required(),
+  'negNumber': l.int().required(),
+  'infiniteNumber': l.double().required(),
+  'string': l.string().required(),
+  'longString': l.string().required(),
+  'boolean': l.bool().required(),
   'deeplyNested': l.schema({
-    'foo': l.string(),
-    'num': l.number(),
-    'bool': l.boolean(),
+    'foo': l.string().required(),
+    'num': l.int().required(),
+    'bool': l.bool().required(),
     'deeplyNested2': l.schema({
-      'foo2': l.string(),
-      'num2': l.number(),
-      'bool2': l.boolean(),
-    }),
-  }),
-});
+      'foo2': l.string().required(),
+      'num2': l.int().required(),
+      'bool2': l.bool().required(),
+    }).required(),
+  }).required(),
+}).required();
 
-final flatArraySchema = l.list(
-  validators: [
-    l.schema({
-      'number': l.number(),
-      'negNumber': l.number(),
-      'infiniteNumber': l.number(),
-      'string': l.string(),
-      'longString': l.string(),
-      'boolean': l.boolean(),
-    }),
-  ],
-);
+final flatArraySchema = l.list(flatObjectSchema).required();
 
 final nestedArraySchema = l.list(
-  validators: [
-    l.schema({
-      'number': l.number(),
-      'negNumber': l.number(),
-      'infiniteNumber': l.number(),
-      'string': l.string(),
-      'longString': l.string(),
-      'boolean': l.boolean(),
-      'deeplyNested': l.list(
-        validators: [
-          l.schema({'foo': l.string(), 'num': l.number(), 'bool': l.boolean()}),
-        ],
-      ),
-    }),
-  ],
-);
+  l.schema({
+    'number': l.int().required(),
+    'negNumber': l.int().required(),
+    'infiniteNumber': l.double().required(),
+    'string': l.string().required(),
+    'longString': l.string().required(),
+    'boolean': l.bool().required(),
+    'deeplyNested': l.list(
+      l.schema({
+        'foo': l.string().required(),
+        'num': l.int().required(),
+        'bool': l.bool().required(),
+      }).required(),
+    ).required(),
+  }).required(),
+).required();
 
 final deeplyNestedArraySchema = l.list(
-  validators: [
-    l.schema({
-      'number': l.number(),
-      'negNumber': l.number(),
-      'infiniteNumber': l.number(),
-      'string': l.string(),
-      'longString': l.string(),
-      'boolean': l.boolean(),
-      'deeplyNested': l.list(
-        validators: [
+  l.schema({
+    'number': l.int().required(),
+    'negNumber': l.int().required(),
+    'infiniteNumber': l.double().required(),
+    'string': l.string().required(),
+    'longString': l.string().required(),
+    'boolean': l.bool().required(),
+    'deeplyNested': l.list(
+      l.schema({
+        'foo': l.string().required(),
+        'num': l.int().required(),
+        'bool': l.bool().required(),
+        'deeplyNested2': l.list(
           l.schema({
-            'foo': l.string(),
-            'num': l.number(),
-            'bool': l.boolean(),
-            'deeplyNested2': l.list(
-              validators: [
-                l.schema({
-                  'foo2': l.string(),
-                  'num2': l.number(),
-                  'bool2': l.boolean(),
-                }),
-              ],
-            ),
-          }),
-        ],
-      ),
-    }),
-  ],
-);
+            'foo2': l.string().required(),
+            'num2': l.int().required(),
+            'bool2': l.bool().required(),
+          }).required(),
+        ).required(),
+      }).required(),
+    ).required(),
+  }).required(),
+).required();
 
 class LuthorBench extends Package {
   @override
-  void parseFlatObject(Map<String, dynamic> json) {
-    flatObjectSchema.validateSchema(json);
-  }
+  String get name => 'luthor';
 
   @override
-  void parseNestedObject(Map<String, dynamic> json) {
-    nestedObjectSchema.validateSchema(json);
-  }
+  bool isValidResult(Object? result) => result is ValidationSuccess;
 
   @override
-  void parseDeeplyNestedObject(Map<String, dynamic> json) {
-    deeplyNestedObjectSchema.validateSchema(json);
-  }
+  Object? parseFlatObject(Map<String, dynamic> json) =>
+      flatObjectSchema.validate(json);
 
   @override
-  void parseFlatArray(List<Map<String, dynamic>> json) {
-    flatArraySchema.validateValue(json);
-  }
+  Object? parseNestedObject(Map<String, dynamic> json) =>
+      nestedObjectSchema.validate(json);
 
   @override
-  void parseNestedArray(List<Map<String, dynamic>> json) {
-    nestedArraySchema.validateValue(json);
-  }
+  Object? parseDeeplyNestedObject(Map<String, dynamic> json) =>
+      deeplyNestedObjectSchema.validate(json);
 
   @override
-  void parseDeeplyNestedArray(List<Map<String, dynamic>> json) {
-    deeplyNestedArraySchema.validateValue(json);
-  }
+  Object? parseFlatArray(List<Map<String, dynamic>> json) =>
+      flatArraySchema.validate(json);
 
   @override
-  Future<void> run() async {
-    final suite = Suite();
-    suite.add(
-      OpsBenchmarkBase(
-        'flat_object',
-        group: 'luthor',
-        onRun: () async => parseFlatObject(flatObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'nested_object',
-        group: 'luthor',
-        onRun: () async => parseNestedObject(nestedObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'deeply_nested_object',
-        group: 'luthor',
-        onRun: () async => parseDeeplyNestedObject(deeplyNestedObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'flat_array',
-        group: 'luthor',
-        onRun: () async => parseFlatArray(flatArray),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'nested_array',
-        group: 'luthor',
-        onRun: () async => parseNestedArray(nestedArray),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'deeply_nested_array',
-        group: 'luthor',
-        onRun: () async => parseDeeplyNestedArray(deeplyNestedArray),
-      ),
-    );
-    final results = await suite.run();
-    for (final result in results) {
-      print(jsonEncode(result.toMap()));
-    }
-  }
+  Object? parseNestedArray(List<Map<String, dynamic>> json) =>
+      nestedArraySchema.validate(json);
+
+  @override
+  Object? parseDeeplyNestedArray(List<Map<String, dynamic>> json) =>
+      deeplyNestedArraySchema.validate(json);
 }
 
-void main() {
-  final luthor = LuthorBench();
-  luthor.run();
+Future<void> main() async {
+  await LuthorBench().run();
 }

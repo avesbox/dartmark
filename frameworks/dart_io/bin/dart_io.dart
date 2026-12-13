@@ -15,12 +15,13 @@ Future<void> main(List<String> args) async {
       continue;
     }
 
-    // Echo JSON body
-    final body = await utf8.decoder.bind(request).join();
+    // Parse and re-encode JSON body to match all other HTTP framework benchmarks.
+    final rawBody = await utf8.decoder.bind(request).join();
+    final decoded = jsonDecode(rawBody.isEmpty ? '{}' : rawBody);
     request.response
       ..statusCode = HttpStatus.ok
       ..headers.contentType = ContentType.json
-      ..write(body.isEmpty ? '{}' : body);
+      ..write(jsonEncode(decoded));
     await request.response.close();
   }
 }

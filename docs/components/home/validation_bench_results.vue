@@ -1,126 +1,178 @@
 <script setup lang="ts">
-  import { motion } from 'motion-v';
-  import { scrollVariants } from '../actions/scroll_variants';
-  import { CodeFile, LightningIcon, PuzzleIcon, RadioIcon, SettingsIcon, ShieldIcon } from './icons';
-  import { onMounted, ref } from 'vue';
-  import { Mapper } from '../benchmarks/benchmarks';
+import { computed, ref } from 'vue'
+import { Mapper } from '../benchmarks/benchmarks'
 
-  const benchmarks = ref(Mapper.instance.getBenchmarksForValidation() || []);
-  const specs = ref<{ label: string, value: string }[]>([]);
+const benchmarks = ref(Mapper.instance.getBenchmarksForValidation() || [])
+const totalPackages = computed(() => Mapper.instance.validationBenchmarks?.packages?.length ?? 0)
 
-  onMounted(() => {
-    specs.value = [
-      { label: 'DATE', value: new Date(Mapper.instance.validationBenchmarks?.date ?? new Date()).toLocaleDateString() ?? 'N/A' },
-      { label: 'CPU', value: Mapper.instance.validationBenchmarks?.cpu ?? 'N/A' },
-      { label: 'MEMORY', value: Mapper.instance.validationBenchmarks?.memory ?? 'N/A' },
-      { label: 'OS', value: Mapper.instance.validationBenchmarks?.system ?? 'N/A' },
-      { label: 'Dart', value: (Mapper.instance.validationBenchmarks?.dart ?? 'N/A').split(' ')[0] },
-    ]
-  })
+const specs = computed(() => {
+  const val = Mapper.instance.validationBenchmarks
+  return [
+    { label: 'DATE', value: val?.date ? new Date(val.date).toLocaleDateString() : 'N/A' },
+    { label: 'CPU', value: val?.cpu || 'N/A' },
+    { label: 'MEMORY', value: val?.memory || 'N/A' },
+    { label: 'OS', value: val?.system || 'N/A' },
+    { label: 'DART', value: (val?.dart ?? 'N/A').split(' ')[0] },
+  ]
+})
 </script>
 
 <template>
-	<section class="py-32 relative grain">
-      <div class="absolute top-20 left-10 text-[150px] font-display font-bold text-stroke opacity-5 select-none hidden lg:block">
-        03
+  <section class="dm-section" aria-labelledby="validation-title">
+    <div class="dm-section-head">
+      <div>
+        <p class="dm-eyebrow">02 / VALIDATION · {{ totalPackages }} PACKAGES</p>
+        <h2 id="validation-title" class="dm-section-title">Schema parsing at speed.</h2>
       </div>
+      <p class="dm-lead dm-section-copy">
+        Synchronous AOT validation benchmarks across flat, nested, and array schemas — preflight verified for valid acceptance and invalid rejection.
+      </p>
+    </div>
 
-      <div class="container mx-auto px-6">
-        <div class="grid lg:grid-cols-12 gap-8 mb-20">
-          <motion.div
-            :variants="scrollVariants.slideLeft"
-            initial="hidden"
-            whileInView="visible"
-            :inViewOptions="{ once: true, amount: 0.3 }"
-            :transition="{ duration: 0.6 }"
-            class="lg:col-span-4"
-          >
-            <span class="tag text-muted-foreground mb-4 block w-fit">{{ Mapper.instance.validationBenchmarks?.packages.length ?? 0 }} packages</span>
-            <div class="text-4xl md:text-5xl font-display font-bold leading-tight">
-              Validation Libraries
-            </div>
-		      </motion.div>
-          <motion.div
-            :variants="scrollVariants.slideRight"
-            initial="hidden"
-            whileInView="visible"
-            :inViewOptions="{ once: true, amount: 0.3 }"
-            :transition="{ duration: 0.6, delay: 0.2 }"
-            class="lg:col-span-5 lg:col-start-7 flex items-end"
-          >
-            <p class="text-lg text-muted-foreground leading-relaxed">
-              This benchmark tests the performance of validation libraries in Dart. It includes various test cases to evaluate the efficiency of each library in handling different validation scenarios.
-            </p>
-          </motion.div>
-        </div>
-
-        <!-- Features Grid - Offset layout -->
-        <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-px bg-border">
-        	<motion.a
-            :href="'/validation/' + result.package.toLowerCase()"  
-        	  :key="result.package"
-        	  :variants="scrollVariants.scaleIn"
-        	  initial="hidden"
-        	  whileInView="visible"
-        	  :inViewOptions="{ once: true, amount: 0.2 }"
-        	  :transition="{ duration: 0.5, delay: index * 0.1 }"
-        	  class="group bg-background p-8 hover:bg-card transition-colors relative"
-			      v-for="(result, index) in benchmarks"
-        	>
-            <!-- Number -->
-        	  <span 
-              :class="[
-                'absolute top-4 right-4 font-mono text-xs text-muted-foreground/50',
-                index === 0 ? 'text-primary' : ''
-              ]"
-            >
-        	    {{index + 1}}
-        	  </span>
-		  
-        	  <div class="text-xl font-display font-semibold text-foreground mb-3">
-        	    {{ result.package }}	
-        	  </div>
-            <div class="flex flex-col gap-2">
-              <div class="flex justify-between items-center">
-                <span class="font-mono text-xs text-muted-foreground/50">
-                  VERSION
-                </span>
-                <p class="text-xs font-mono text-muted-foreground leading-relaxed">
-                  {{ result.version }}
-                </p>
-                </div>
-              <span class="font-mono text-xs text-muted-foreground/50 flex justify-between items-center results">
-                OPS/S (FLAT_OBJECT)
-                <span class="ml-1">{{ result.benchmarks[0].avgScore.toFixed(2) }}</span>
-              </span>
-              <div class="w-full h-2 bg-border rounded-full overflow-hidden mt-1">
-                <div class="h-full bg-primary rounded-full" :style="{ width: result.benchmarks[0].avgScorePercentage + '%' }"></div>
-              </div>
-            </div>
-        	</motion.a>
-        </div>
-		    <a href="/validation" class="inline-flex items-center gap-2 text-sm text-muted-foreground! hover:text-primary! transition-colors group">
-          <span>All benchmarks</span>
-          <span class="group-hover:translate-x-1 transition-transform">→</span>
-        </a>
-        <div class="my-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-mono text-muted-foreground">
-          <span v-for="spec in specs" :key="spec.label">
-            <span class="text-foreground/60">{{ spec.label }}</span>
-            {{ spec.value }}
+    <div class="dm-grid">
+      <a
+        v-for="(result, index) in benchmarks"
+        :key="result.package"
+        :href="'/validation/' + result.package.toLowerCase()"
+        class="dm-card"
+      >
+        <div class="dm-card-top">
+          <span class="dm-rank" :class="{ 'is-top': index === 0 }">
+            {{ String(index + 1).padStart(2, '0') }}
           </span>
-			  </div>
+          <span class="dm-version">{{ result.version }}</span>
+        </div>
+        <h3 class="dm-card-title">
+          {{ result.package }}
+          <span aria-hidden="true">↗</span>
+        </h3>
+        <div class="dm-metrics">
+          <div class="dm-metric-row">
+            <span>Flat object</span>
+            <strong>{{ Math.round(result.benchmarks[0]?.avgScore ?? 0).toLocaleString() }} ops/s</strong>
+          </div>
+          <div class="dm-metric-row">
+            <span>Latency</span>
+            <strong>{{ (result.benchmarks[0]?.avgTime ?? 0).toFixed(1) }} ns/iter</strong>
+          </div>
+          <div class="dm-bar-track">
+            <div class="dm-bar-fill" :style="{ width: (result.benchmarks[0]?.avgScorePercentage ?? 0) + '%' }"></div>
+          </div>
+        </div>
+      </a>
+    </div>
+
+    <div class="dm-section-foot">
+      <a href="/validation/" class="dm-btn-secondary">
+        All validation benchmarks <span aria-hidden="true">→</span>
+      </a>
+      <div class="dm-specs">
+        <span v-for="spec in specs" :key="spec.label">
+          <strong>{{ spec.label }}</strong>{{ spec.value }}
+        </span>
       </div>
-    </section>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-p {
-	margin: 0 !important;
+.dm-section-head {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 32px;
+  margin-bottom: 32px;
 }
-.results{
-	line-height: 1rem;
+.dm-section-copy {
+  font-size: 15px;
 }
-ol {
-	padding: 0;
+.dm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.dm-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.dm-rank {
+  color: var(--vp-c-text-3);
+  letter-spacing: 0.08em;
+}
+.dm-rank.is-top {
+  color: var(--vp-c-brand-1);
+  font-weight: 700;
+}
+.dm-version {
+  color: var(--vp-c-text-3);
+}
+.dm-card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--vp-c-text-1);
+  margin: 0 0 18px;
+}
+.dm-card-title span {
+  color: var(--vp-c-brand-1);
+  font-size: 16px;
+}
+.dm-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dm-metric-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.dm-metric-row strong {
+  color: var(--vp-c-text-1);
+  font-weight: 600;
+}
+.dm-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--vp-c-bg-alt);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.dm-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--vp-c-brand-1);
+}
+.dm-section-foot {
+  margin-top: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 24px;
+}
+.dm-section-foot .dm-specs {
+  margin-top: 0;
+}
+@media (max-width: 959px) {
+  .dm-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .dm-section-head,
+  .dm-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -1,13 +1,20 @@
-import 'dart:convert';
-
-import 'package:json_schema_builder/json_schema_builder.dart';
-import 'package:tyto/tyto.dart';
-import 'package:dartmark/src/objects.dart';
 import 'package:dartmark/src/package.dart';
+import 'package:json_schema_builder/json_schema_builder.dart';
 
+const _baseRequired = [
+  'number',
+  'negNumber',
+  'infiniteNumber',
+  'string',
+  'longString',
+  'boolean',
+];
+
+const _nestedRequired = ['foo', 'num', 'bool'];
+const _deeplyNestedRequired = ['foo2', 'num2', 'bool2'];
 
 final flatObjectSchema = S.object(
-  required: ['number', 'negNumber', 'infiniteNumber', 'string', 'longString', 'boolean'],
+  required: _baseRequired,
   properties: {
     'number': S.integer(),
     'negNumber': S.integer(),
@@ -19,179 +26,145 @@ final flatObjectSchema = S.object(
 );
 
 final nestedObjectSchema = S.object(
+  required: [..._baseRequired, 'deeplyNested'],
   properties: {
-  'number': S.integer(),
-  'negNumber': S.integer(),
-  'infiniteNumber': S.number(),
-  'string': S.string(),
-  'longString': S.string(),
-  'boolean': S.boolean(),
-  'deeplyNested': S.object(
-    properties: {
-    'foo': S.string(),
-    'num': S.integer(),
-    'bool': S.boolean(),
-  }
-  ),
-});
-
-final deeplyNestedObjectSchema = S.object(
-  properties: {
-  'number': S.integer(),
-  'negNumber': S.integer(),
-  'infiniteNumber': S.number(),
-  'string': S.string(),
-  'longString': S.string(),
-  'boolean': S.boolean(),
-  'deeplyNested': S.object(
-    properties: {
-    'foo': S.string(),
-    'num': S.integer(),
-    'bool': S.boolean(),
-    'deeplyNested2': S.object(
+    'number': S.integer(),
+    'negNumber': S.integer(),
+    'infiniteNumber': S.number(),
+    'string': S.string(),
+    'longString': S.string(),
+    'boolean': S.boolean(),
+    'deeplyNested': S.object(
+      required: _nestedRequired,
       properties: {
-      'foo2': S.string(),
-      'num2': S.integer(),
-      'bool2': S.boolean(),
-    }),
-  }),
-});
-
-final flatArraySchema = S.list(
-  items: S.object(properties: {
-    'number': S.integer(),
-    'negNumber': S.integer(),
-    'infiniteNumber': S.number(),
-    'string': S.string(),
-    'longString': S.string(),
-    'boolean': S.boolean(),
-  }),
-);
-
-final nestedArraySchema = S.list(
-  items: S.object(properties: {
-    'number': S.integer(),
-    'negNumber': S.integer(),
-    'infiniteNumber': S.number(),
-    'string': S.string(),
-    'longString': S.string(),
-    'boolean': S.boolean(),
-    'deeplyNested': S.list(
-      items: S.object(properties: {'foo': S.string(), 'num': S.integer(), 'bool': S.boolean()}),
-    ),
-  }),
-);
-
-final deeplyNestedArraySchema = S.list(
-  items: S.object(properties: {
-    'number': S.integer(),
-    'negNumber': S.integer(),
-    'infiniteNumber': S.number(),
-    'string': S.string(),
-    'longString': S.string(),
-    'boolean': S.boolean(),
-    'deeplyNested': S.list(
-      items: S.object(properties: {
         'foo': S.string(),
         'num': S.integer(),
         'bool': S.boolean(),
-        'deeplyNested2': S.list(
-          items: S.object(properties: {
+      },
+    ),
+  },
+);
+
+final deeplyNestedObjectSchema = S.object(
+  required: [..._baseRequired, 'deeplyNested'],
+  properties: {
+    'number': S.integer(),
+    'negNumber': S.integer(),
+    'infiniteNumber': S.number(),
+    'string': S.string(),
+    'longString': S.string(),
+    'boolean': S.boolean(),
+    'deeplyNested': S.object(
+      required: [..._nestedRequired, 'deeplyNested2'],
+      properties: {
+        'foo': S.string(),
+        'num': S.integer(),
+        'bool': S.boolean(),
+        'deeplyNested2': S.object(
+          required: _deeplyNestedRequired,
+          properties: {
             'foo2': S.string(),
             'num2': S.integer(),
             'bool2': S.boolean(),
-          }),
+          },
         ),
-      }),
+      },
     ),
-  }),
+  },
 );
 
+final flatArraySchema = S.list(items: flatObjectSchema);
+
+final nestedArraySchema = S.list(
+  items: S.object(
+    required: [..._baseRequired, 'deeplyNested'],
+    properties: {
+      'number': S.integer(),
+      'negNumber': S.integer(),
+      'infiniteNumber': S.number(),
+      'string': S.string(),
+      'longString': S.string(),
+      'boolean': S.boolean(),
+      'deeplyNested': S.list(
+        items: S.object(
+          required: _nestedRequired,
+          properties: {
+            'foo': S.string(),
+            'num': S.integer(),
+            'bool': S.boolean(),
+          },
+        ),
+      ),
+    },
+  ),
+);
+
+final deeplyNestedArraySchema = S.list(
+  items: S.object(
+    required: [..._baseRequired, 'deeplyNested'],
+    properties: {
+      'number': S.integer(),
+      'negNumber': S.integer(),
+      'infiniteNumber': S.number(),
+      'string': S.string(),
+      'longString': S.string(),
+      'boolean': S.boolean(),
+      'deeplyNested': S.list(
+        items: S.object(
+          required: [..._nestedRequired, 'deeplyNested2'],
+          properties: {
+            'foo': S.string(),
+            'num': S.integer(),
+            'bool': S.boolean(),
+            'deeplyNested2': S.list(
+              items: S.object(
+                required: _deeplyNestedRequired,
+                properties: {
+                  'foo2': S.string(),
+                  'num2': S.integer(),
+                  'bool2': S.boolean(),
+                },
+              ),
+            ),
+          },
+        ),
+      ),
+    },
+  ),
+);
 
 class JsonSchemaBuilderBench extends Package {
   @override
-  void parseFlatObject(Map<String, dynamic> json) {
-    flatObjectSchema.validate(json);
-  }
+  String get name => 'json_schema_builder';
 
   @override
-  void parseNestedObject(Map<String, dynamic> json) {
-    nestedObjectSchema.validate(json);
-  }
+  bool isValidResult(Object? result) => result is List && result.isEmpty;
 
   @override
-  void parseDeeplyNestedObject(Map<String, dynamic> json) {
-    deeplyNestedObjectSchema.validate(json);
-  }
+  Object? parseFlatObject(Map<String, dynamic> json) =>
+      flatObjectSchema.validateSync(json);
 
   @override
-  void parseFlatArray(List<Map<String, dynamic>> json) {
-    flatArraySchema.validate(json);
-  }
+  Object? parseNestedObject(Map<String, dynamic> json) =>
+      nestedObjectSchema.validateSync(json);
 
   @override
-  void parseNestedArray(List<Map<String, dynamic>> json) {
-    nestedArraySchema.validate(json);
-  }
+  Object? parseDeeplyNestedObject(Map<String, dynamic> json) =>
+      deeplyNestedObjectSchema.validateSync(json);
 
   @override
-  void parseDeeplyNestedArray(List<Map<String, dynamic>> json) {
-    deeplyNestedArraySchema.validate(json);
-  }
+  Object? parseFlatArray(List<Map<String, dynamic>> json) =>
+      flatArraySchema.validateSync(json);
 
   @override
-  Future<void> run() async {
-    final suite = Suite();
-    suite.add(
-      OpsBenchmarkBase(
-        'flat_object',
-        group: 'json_schema_builder',
-        onRun: () async => parseFlatObject(flatObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'nested_object',
-        group: 'json_schema_builder',
-        onRun: () async => parseNestedObject(nestedObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'deeply_nested_object',
-        group: 'json_schema_builder',
-        onRun: () async => parseDeeplyNestedObject(deeplyNestedObject),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'flat_array',
-        group: 'json_schema_builder',
-        onRun: () async => parseFlatArray(flatArray),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'nested_array',
-        group: 'json_schema_builder',
-        onRun: () async => parseNestedArray(nestedArray),
-      ),
-    );
-    suite.add(
-      OpsBenchmarkBase(
-        'deeply_nested_array',
-        group: 'json_schema_builder',
-        onRun: () async => parseDeeplyNestedArray(deeplyNestedArray),
-      ),
-    );
-    final results = await suite.run();
-    for (final result in results) {
-      print(jsonEncode(result.toMap()));
-    }
-  }
+  Object? parseNestedArray(List<Map<String, dynamic>> json) =>
+      nestedArraySchema.validateSync(json);
+
+  @override
+  Object? parseDeeplyNestedArray(List<Map<String, dynamic>> json) =>
+      deeplyNestedArraySchema.validateSync(json);
 }
 
-void main() {
-  final ack = JsonSchemaBuilderBench();
-  ack.run();
+Future<void> main() async {
+  await JsonSchemaBuilderBench().run();
 }
