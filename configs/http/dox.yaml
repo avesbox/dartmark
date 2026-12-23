@@ -1,0 +1,35 @@
+framework: dox
+projectPath: frameworks/dox
+version: 3.2.20
+description: A perfect solution for your web backend development with Dart that offers a wide range of features to help you build powerful and scalable web applications.
+publisher: dartondox.dev
+publisherUrl: https://dartondox.dev
+repository: https://github.com/dartondox/dox
+homepage: https://dartondox.dev
+build:
+  command: dart
+  args: ["build", "cli", "-o", "build/dox"]
+run:
+  command: build/dox/bundle/bin/dox_bench
+  env:
+    PORT: 8081
+http:
+  baseUrl: http://127.0.0.1:8081
+  endpoint: /api/echo
+  waitForReady:
+    path: /health
+    timeoutSeconds: 10
+    intervalMillis: 200
+load:
+  warmupSeconds: 3
+  durationSeconds: 15
+  concurrency: 8
+  connections: 0          # unthrottled unless you set it
+  requests: 0             # duration-based
+  timeoutSeconds: 5
+  headers:
+    - "Content-Type: application/json"
+  body: '{"hello":"world"}'
+oha:
+  binaryPath: oha
+  extraArgs: []

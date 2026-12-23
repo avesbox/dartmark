@@ -3,7 +3,7 @@ projectPath: frameworks/dart_frog
 description: A fast, minimalistic backend framework for Dart
 publisher: dart-frog.dev
 publisherUrl: https://dart-frog.dev
-version: 1.2.6
+version: 1.2.8
 homepage: https://dart-frog.dev
 repository: https://github.com/dart-frog-dev/dart_frog
 build:

@@ -1,6 +1,6 @@
 import 'package:serinus/serinus.dart';
 
-class Todo with JsonObject{
+class Todo with JsonEncodable {
   final String title;
   bool isDone;
 

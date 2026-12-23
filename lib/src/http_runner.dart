@@ -97,16 +97,26 @@ class HttpRunner {
     if (result.exitCode != 0) {
       throw StateError('Build failed: ${result.stderr}');
     }
-    final compiledFile = File(
-      '${config.projectPath}/${config.run.command}'
-          .replaceAll('/', Platform.pathSeparator),
-    );
+    final compiledFile = _resolveExecutable(config);
     if (!compiledFile.existsSync()) {
       throw StateError(
         'Expected compiled server executable not found at: ${compiledFile.path}',
       );
     }
     return compiledFile.length();
+  }
+
+  File _resolveExecutable(HttpBenchmarkConfig config) {
+    final path = '${config.projectPath}/${config.run.command}'
+        .replaceAll('/', Platform.pathSeparator);
+    final file = File(path);
+    if (!file.existsSync() &&
+        Platform.isWindows &&
+        !path.toLowerCase().endsWith('.exe')) {
+      final exeFile = File('$path.exe');
+      if (exeFile.existsSync()) return exeFile;
+    }
+    return file;
   }
 
   Future<HttpBenchmarkResult> run(
@@ -135,10 +145,7 @@ class HttpRunner {
   }
 
   Future<Process> _startServer(HttpBenchmarkConfig config) async {
-    final executablePath = File(
-      '${config.projectPath}/${config.run.command}'
-          .replaceAll('/', Platform.pathSeparator),
-    ).absolute.path;
+    final executablePath = _resolveExecutable(config).absolute.path;
 
     if (!File(executablePath).existsSync()) {
       throw StateError('Server executable not found at: $executablePath');

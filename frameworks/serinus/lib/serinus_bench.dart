@@ -10,10 +10,12 @@ import 'app_module.dart';
 /// This function creates a Serinus application using the [AppModule]
 /// as the root module, and starts the server.
 Future<void> bootstrap() async {
-  final app = await serinus.createApplication(
+  final port = int.parse(Platform.environment['PORT'] ?? '8081');
+  final app = serinus.createApplication(
     entrypoint: AppModule(),
     host: InternetAddress.loopbackIPv4.address,
-    logLevels: {LogLevel.none}
+    port: port,
+    logger: const NoopLogger(),
   );
   await app.serve();
 }
