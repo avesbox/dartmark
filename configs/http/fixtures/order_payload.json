@@ -1,0 +1,45 @@
+{
+  "orderId": "ord-2026-0001",
+  "currency": "USD",
+  "customer": {
+    "id": "cust-42",
+    "email": "ada.lovelace@example.com",
+    "name": "Ada Lovelace",
+    "tier": "enterprise"
+  },
+  "shippingAddress": {
+    "line1": "123 Analytical Engine Way",
+    "city": "London",
+    "postalCode": "SW1A 1AA",
+    "country": "GB"
+  },
+  "tags": ["priority", "b2b", "verified", "auto-fulfill"],
+  "metadata": {
+    "source": "api-v1",
+    "region": "eu-west-1",
+    "correlationId": "corr-99887766",
+    "notes": "Benchmark payload representing a realistic nested order document."
+  },
+  "items": [
+    {"sku": "SKU-0001", "name": "Widget Alpha 01", "category": "hardware", "quantity": 2, "unitPriceCents": 1250},
+    {"sku": "SKU-0002", "name": "Widget Beta 02", "category": "hardware", "quantity": 3, "unitPriceCents": 1500},
+    {"sku": "SKU-0003", "name": "Widget Gamma 03", "category": "hardware", "quantity": 4, "unitPriceCents": 1750},
+    {"sku": "SKU-0004", "name": "Widget Delta 04", "category": "hardware", "quantity": 1, "unitPriceCents": 2000},
+    {"sku": "SKU-0005", "name": "Sensor Alpha 05", "category": "electronics", "quantity": 2, "unitPriceCents": 2250},
+    {"sku": "SKU-0006", "name": "Sensor Beta 06", "category": "electronics", "quantity": 3, "unitPriceCents": 2500},
+    {"sku": "SKU-0007", "name": "Sensor Gamma 07", "category": "electronics", "quantity": 4, "unitPriceCents": 2750},
+    {"sku": "SKU-0008", "name": "Sensor Delta 08", "category": "electronics", "quantity": 1, "unitPriceCents": 3000},
+    {"sku": "SKU-0009", "name": "Module Alpha 09", "category": "networking", "quantity": 2, "unitPriceCents": 3250},
+    {"sku": "SKU-0010", "name": "Module Beta 10", "category": "networking", "quantity": 3, "unitPriceCents": 3500},
+    {"sku": "SKU-0011", "name": "Module Gamma 11", "category": "networking", "quantity": 4, "unitPriceCents": 3750},
+    {"sku": "SKU-0012", "name": "Module Delta 12", "category": "networking", "quantity": 1, "unitPriceCents": 4000},
+    {"sku": "SKU-0013", "name": "Cable Alpha 13", "category": "accessories", "quantity": 2, "unitPriceCents": 4250},
+    {"sku": "SKU-0014", "name": "Cable Beta 14", "category": "accessories", "quantity": 3, "unitPriceCents": 4500},
+    {"sku": "SKU-0015", "name": "Cable Gamma 15", "category": "accessories", "quantity": 4, "unitPriceCents": 4750},
+    {"sku": "SKU-0016", "name": "Cable Delta 16", "category": "accessories", "quantity": 1, "unitPriceCents": 5000},
+    {"sku": "SKU-0017", "name": "Adapter Alpha 17", "category": "power", "quantity": 2, "unitPriceCents": 5250},
+    {"sku": "SKU-0018", "name": "Adapter Beta 18", "category": "power", "quantity": 3, "unitPriceCents": 5500},
+    {"sku": "SKU-0019", "name": "Adapter Gamma 19", "category": "power", "quantity": 4, "unitPriceCents": 5750},
+    {"sku": "SKU-0020", "name": "Adapter Delta 20", "category": "power", "quantity": 1, "unitPriceCents": 6000}
+  ]
+}

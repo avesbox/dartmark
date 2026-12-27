@@ -13,11 +13,17 @@ class Executor {
   final List<String> validationConfigs;
   final List<String> httpConfigs;
   final List<String> ormConfigs;
+  final String? httpScenariosPath;
+  final Set<String> scenarioFilter;
+  final bool quickHttp;
 
   Executor({
     this.validationConfigs = const [],
     this.httpConfigs = const [],
     this.ormConfigs = const [],
+    this.httpScenariosPath = 'configs/http/scenarios.yaml',
+    this.scenarioFilter = const {},
+    this.quickHttp = false,
   });
 
   Future<void> execute() async {
@@ -39,6 +45,7 @@ class Executor {
     required List<Map<String, dynamic>> results,
     required List<Map<String, Object?>> packages,
     required Map<String, Object?> methodology,
+    Map<String, Object?> extra = const {},
     String? cpu,
     String? memory,
     String? system,
@@ -59,6 +66,7 @@ class Executor {
       'memory': memory ?? env.memory,
       'system': system ?? env.system,
       'packages': packages,
+      ...extra,
       'results': results,
     }));
   }
@@ -173,6 +181,15 @@ class Executor {
     final results = <Map<String, dynamic>>[];
     final libraries = <Map<String, Object?>>[];
 
+    final scenariosFile =
+        httpScenariosPath != null ? File(httpScenariosPath!) : null;
+    final allScenarios = (scenariosFile != null && scenariosFile.existsSync())
+        ? HttpScenariosFile.fromYaml(scenariosFile).scenarios
+        : const <HttpScenarioConfig>[];
+    final activeScenarios = scenarioFilter.isEmpty
+        ? allScenarios
+        : allScenarios.where((s) => scenarioFilter.contains(s.id)).toList();
+
     for (final path in httpConfigs) {
       final configFile = File(path);
       if (!configFile.existsSync()) {
@@ -182,19 +199,55 @@ class Executor {
       final config = HttpBenchmarkConfig.fromYaml(configFile);
       libraries.add(config.metadata.toMap(nameField: 'framework'));
       final buildSize = await runner.build(config);
-      for (final concurrency in config.load.concurrencyLevels) {
-        final benchmarkConfig = config.copyWith(
-          load: config.load.copyWith(concurrency: concurrency),
-        );
-        print(
-          'Starting HTTP benchmarks for ${config.framework} at concurrency $concurrency...',
-        );
-        final result =
-            await runner.run(benchmarkConfig, prebuiltSize: buildSize);
-        results.add(result.toMap());
-        print(
-          'HTTP benchmarks for ${config.framework} at concurrency $concurrency completed successfully.',
-        );
+
+      if (activeScenarios.isEmpty) {
+        final levels =
+            quickHttp ? const [32] : config.load.concurrencyLevels;
+        for (final concurrency in levels) {
+          final benchmarkConfig = config.copyWith(
+            load: config.load.copyWith(
+              concurrency: concurrency,
+              warmupSeconds: quickHttp ? 1 : config.load.warmupSeconds,
+              durationSeconds: quickHttp ? 3 : config.load.durationSeconds,
+            ),
+          );
+          print(
+            'Starting HTTP benchmarks for ${config.framework} at concurrency $concurrency...',
+          );
+          final result =
+              await runner.run(benchmarkConfig, prebuiltSize: buildSize);
+          results.add(result.toMap());
+        }
+        continue;
+      }
+
+      for (final scenario in activeScenarios) {
+        final scenarioConfig = config.withScenario(scenario);
+        final levels =
+            quickHttp ? const [32] : scenarioConfig.load.concurrencyLevels;
+        for (final concurrency in levels) {
+          final benchmarkConfig = scenarioConfig.copyWith(
+            load: scenarioConfig.load.copyWith(
+              concurrency: concurrency,
+              warmupSeconds: quickHttp ? 1 : scenarioConfig.load.warmupSeconds,
+              durationSeconds:
+                  quickHttp ? 3 : scenarioConfig.load.durationSeconds,
+            ),
+          );
+          print(
+            'Starting HTTP [${scenario.id}] for ${config.framework} at concurrency $concurrency...',
+          );
+          final result = await runner.run(
+            benchmarkConfig,
+            prebuiltSize: buildSize,
+            scenario: scenario,
+          );
+          results.add(result.toMap());
+          print(
+            'Completed HTTP [${scenario.id}] for ${config.framework} @ c=$concurrency: '
+            '${result.rps.toStringAsFixed(0)} req/s, p99=${result.p99.toStringAsFixed(2)}ms, errors=${result.errors}',
+          );
+        }
       }
     }
 
@@ -204,6 +257,10 @@ class Executor {
       trackId: 'http',
       results: results,
       packages: libraries,
+      extra: {
+        if (activeScenarios.isNotEmpty)
+          'scenarios': activeScenarios.map((s) => s.toMetadataMap()).toList(),
+      },
       methodology: const {
         'runtime': 'AOT',
         'preflight': true,

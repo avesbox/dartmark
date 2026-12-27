@@ -1,8 +1,21 @@
 // @ts-expect-error VitePress data loaders expose a generated `data` export at build time.
 import { data as charts } from '../benchmarks/charts.data'
 
+export type HttpScenario = {
+	id: string;
+	name: string;
+	description?: string;
+	method?: string;
+	endpoint?: string;
+	expectedStatus?: number;
+	disableKeepAlive?: boolean;
+}
+
 type HttpResult = {
 	framework: string;
+	scenario?: string;
+	scenarioName?: string;
+	method?: string;
 	endpoint: string;
 	coldStartMs: number;
 	rps: number;
@@ -32,6 +45,7 @@ type HttpResult = {
 type HttpBenchmarks = {
 	id: string;
 	results: HttpResult[];
+	scenarios?: HttpScenario[];
 	date: string;
 	dart: string;
 	cpu?: string;
@@ -138,20 +152,41 @@ export class Mapper {
      * Finally, any singleton can define some business logic, which can be
      * executed on its instance.
      */
+	public getAvailableHttpScenarios(): HttpScenario[] {
+		const configured = this.backendBenchmarks?.scenarios;
+		if (configured && configured.length > 0) return configured;
+		const seen = new Map<string, HttpScenario>();
+		for (const r of this.backendBenchmarks?.results || []) {
+			if (!r.scenario || seen.has(r.scenario)) continue;
+			seen.set(r.scenario, { id: r.scenario, name: r.scenarioName ?? r.scenario });
+		}
+		return [...seen.values()];
+	}
+
 	public getAvailableHttpConcurrencies() {
 		const results = this.backendBenchmarks?.results || [];
 		return [...new Set(results.map((result) => result.concurrency))].sort((a, b) => a - b);
 	}
 
-	public getBenchmarksForBackend(concurrency?: number) {
+	public getBenchmarksForBackend(concurrency?: number, scenario?: string) {
 		const allResults = this.backendBenchmarks?.results || [];
+		const scenarios = this.getAvailableHttpScenarios();
+		const resolvedScenario = scenario ?? scenarios[0]?.id;
 		const resolvedConcurrency = concurrency ?? this.getAvailableHttpConcurrencies()[0];
-		const results = resolvedConcurrency == null
-			? allResults
-			: allResults.filter((result) => result.concurrency === resolvedConcurrency);
+		const results = allResults.filter((result) => {
+			if (resolvedScenario != null && result.scenario != null && result.scenario !== resolvedScenario) {
+				return false;
+			}
+			if (resolvedConcurrency != null && result.concurrency !== resolvedConcurrency) {
+				return false;
+			}
+			return true;
+		});
 		const sortedResults = [...results].sort((a, b) => b.rps - a.rps);
 		for (let i = 0; i < sortedResults.length; i++) {
-			sortedResults[i].rpsPercentage = (sortedResults[i].rps / sortedResults[0].rps) * 100;
+			sortedResults[i].rpsPercentage = sortedResults[0]?.rps > 0
+				? (sortedResults[i].rps / sortedResults[0].rps) * 100
+				: 0;
 		}
 		return sortedResults.slice(0, 6);
     }

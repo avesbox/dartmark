@@ -7,6 +7,9 @@ import 'package:dartmark/src/package.dart';
 
 class HttpBenchmarkResult {
   final String framework;
+  final String scenario;
+  final String scenarioName;
+  final String method;
   final int coldStartMs;
   final double rps;
   final double p50;
@@ -30,6 +33,9 @@ class HttpBenchmarkResult {
 
   HttpBenchmarkResult({
     required this.framework,
+    required this.scenario,
+    required this.scenarioName,
+    required this.method,
     required this.coldStartMs,
     required this.rps,
     required this.p50,
@@ -54,6 +60,9 @@ class HttpBenchmarkResult {
 
   Map<String, dynamic> toMap() => {
         'framework': framework,
+        'scenario': scenario,
+        'scenarioName': scenarioName,
+        'method': method,
         'endpoint': endpoint,
         'coldStartMs': coldStartMs,
         'rps': rps,
@@ -119,9 +128,20 @@ class HttpRunner {
     return file;
   }
 
+  File _resolveFixtureFile(String relativeOrAbsolutePath) {
+    final normalized =
+        relativeOrAbsolutePath.replaceAll('/', Platform.pathSeparator);
+    final file = File(normalized);
+    if (!file.existsSync()) {
+      throw StateError('Fixture file not found at: ${file.absolute.path}');
+    }
+    return file.absolute;
+  }
+
   Future<HttpBenchmarkResult> run(
     HttpBenchmarkConfig config, {
     int? prebuiltSize,
+    HttpScenarioConfig? scenario,
   }) async {
     final buildSize = prebuiltSize ?? await build(config);
     final coldStartWatch = Stopwatch()..start();
@@ -130,7 +150,7 @@ class HttpRunner {
       final coldStartMs = await _waitForReady(config, coldStartWatch);
       final idleMemoryBytes =
           (await ProcessMemoryMonitor.readProcessMemory(server.pid)).rssBytes;
-      await _verifyEndpoint(config);
+      await _verifyEndpoint(config, scenario: scenario);
       await _warmup(config);
       return await _execute(
         config,
@@ -138,6 +158,7 @@ class HttpRunner {
         server.pid,
         buildSize,
         idleMemoryBytes,
+        scenario: scenario,
       );
     } finally {
       await _stopServer(server, config);
@@ -200,14 +221,17 @@ class HttpRunner {
     }
   }
 
-  /// Preflight check: verify the benchmarked endpoint returns HTTP 200 and
-  /// echoes valid JSON matching the request payload before timing starts.
-  Future<void> _verifyEndpoint(HttpBenchmarkConfig config) async {
+  /// Preflight check: verify the benchmarked endpoint matches expected status,
+  /// headers, and response payload before timing starts.
+  Future<void> _verifyEndpoint(
+    HttpBenchmarkConfig config, {
+    HttpScenarioConfig? scenario,
+  }) async {
     final uri = Uri.parse('${config.http.baseUrl}${config.http.endpoint}');
     final client = HttpClient()
       ..connectionTimeout = Duration(seconds: config.load.timeoutSeconds);
     try {
-      final request = await client.openUrl('GET', uri);
+      final request = await client.openUrl(config.http.method, uri);
       for (final header in config.load.headers) {
         final sep = header.indexOf(':');
         if (sep != -1) {
@@ -217,23 +241,95 @@ class HttpRunner {
           );
         }
       }
-      if (config.load.body != null) {
-        final bytes = utf8.encode(config.load.body!);
-        request.contentLength = bytes.length;
-        request.add(bytes);
+
+      List<int>? bodyBytes;
+      if (config.load.bodyFile != null) {
+        bodyBytes = await _resolveFixtureFile(config.load.bodyFile!).readAsBytes();
+      } else if (config.load.body != null) {
+        bodyBytes = utf8.encode(config.load.body!);
       }
+      if (bodyBytes != null) {
+        request.contentLength = bodyBytes.length;
+        request.add(bodyBytes);
+      }
+
       final response = await request.close();
-      final responseBody = await utf8.decoder.bind(response).join();
-      if (response.statusCode != HttpStatus.ok) {
+      final responseBytes = await response.fold<List<int>>(
+        <int>[],
+        (buffer, chunk) => buffer..addAll(chunk),
+      );
+      final responseBody = utf8.decode(responseBytes);
+
+      final expectedStatus = scenario?.expectedStatus ?? HttpStatus.ok;
+      if (response.statusCode != expectedStatus) {
         throw StateError(
-          '${config.framework} preflight failed on ${config.http.endpoint}: '
-          'HTTP ${response.statusCode} ($responseBody)',
+          '${config.framework} [${scenario?.id ?? 'default'}] preflight failed on '
+          '${config.http.method} ${config.http.endpoint}: '
+          'expected HTTP $expectedStatus, got HTTP ${response.statusCode} ($responseBody)',
         );
       }
-      if (config.load.body != null && config.load.body!.trim().startsWith('{')) {
+
+      if (scenario != null) {
+        if (scenario.minBodyBytes != null &&
+            responseBytes.length < scenario.minBodyBytes!) {
+          throw StateError(
+            '${config.framework} [${scenario.id}] preflight response too small: '
+            'expected >= ${scenario.minBodyBytes} bytes, got ${responseBytes.length}',
+          );
+        }
+        if (scenario.expectedBody != null &&
+            responseBody != scenario.expectedBody) {
+          throw StateError(
+            '${config.framework} [${scenario.id}] preflight body mismatch: '
+            'expected "${scenario.expectedBody}", got "$responseBody"',
+          );
+        }
+        if (scenario.expectedJson != null) {
+          final actual = jsonDecode(responseBody);
+          if (!_jsonDeepEquals(actual, scenario.expectedJson)) {
+            throw StateError(
+              '${config.framework} [${scenario.id}] preflight JSON mismatch: '
+              'expected ${jsonEncode(scenario.expectedJson)}, got ${jsonEncode(actual)}',
+            );
+          }
+        }
+        if (scenario.expectedJsonFields != null) {
+          final actual = jsonDecode(responseBody);
+          if (actual is! Map) {
+            throw StateError(
+              '${config.framework} [${scenario.id}] preflight expected JSON object, '
+              'got ${actual.runtimeType}',
+            );
+          }
+          for (final entry in scenario.expectedJsonFields!.entries) {
+            if (!_jsonDeepEquals(actual[entry.key], entry.value)) {
+              throw StateError(
+                '${config.framework} [${scenario.id}] preflight field "${entry.key}" mismatch: '
+                'expected ${jsonEncode(entry.value)}, got ${jsonEncode(actual[entry.key])}',
+              );
+            }
+          }
+        }
+        for (final entry in scenario.expectedHeaders.entries) {
+          final actualHeader = response.headers.value(entry.key);
+          if (entry.value == '*') {
+            if (actualHeader == null || actualHeader.trim().isEmpty) {
+              throw StateError(
+                '${config.framework} [${scenario.id}] preflight missing expected header "${entry.key}"',
+              );
+            }
+          } else if (actualHeader != entry.value) {
+            throw StateError(
+              '${config.framework} [${scenario.id}] preflight header "${entry.key}" mismatch: '
+              'expected "${entry.value}", got "$actualHeader"',
+            );
+          }
+        }
+      } else if (config.load.body != null &&
+          config.load.body!.trim().startsWith('{')) {
         final expected = jsonDecode(config.load.body!);
         final actual = jsonDecode(responseBody);
-        if (jsonEncode(actual) != jsonEncode(expected)) {
+        if (!_jsonDeepEquals(actual, expected)) {
           throw StateError(
             '${config.framework} preflight payload mismatch: '
             'expected ${jsonEncode(expected)}, got ${jsonEncode(actual)}',
@@ -261,8 +357,9 @@ class HttpRunner {
     int coldStartMs,
     int serverPid,
     int buildSize,
-    int idleMemoryBytes,
-  ) async {
+    int idleMemoryBytes, {
+    HttpScenarioConfig? scenario,
+  }) async {
     final cpuBefore = await _getProcessCpuTicks(serverPid);
     final wallBefore = DateTime.now();
 
@@ -285,8 +382,11 @@ class HttpRunner {
     final cpuAfter = await _getProcessCpuTicks(serverPid);
     final wallAfter = DateTime.now();
 
-    final parsed =
-        _parseOhaOutput(output.stdout, output.stderr, output.exitCode);
+    final expectedStatus = scenario?.expectedStatus ?? HttpStatus.ok;
+    final parsed = parseOhaOutput(
+      output.stdout,
+      expectedStatus: expectedStatus,
+    );
     final environment = _collectEnvironment();
 
     final wallElapsedMs = wallAfter.difference(wallBefore).inMilliseconds;
@@ -300,6 +400,9 @@ class HttpRunner {
 
     return HttpBenchmarkResult(
       framework: config.framework,
+      scenario: scenario?.id ?? 'echo',
+      scenarioName: scenario?.name ?? 'JSON Echo',
+      method: config.http.method,
       endpoint: '${config.http.baseUrl}${config.http.endpoint}',
       coldStartMs: coldStartMs,
       rps: parsed.rps,
@@ -323,62 +426,116 @@ class HttpRunner {
     );
   }
 
+  /// Builds CLI arguments for `oha`, returning any temp file that must be
+  /// cleaned up after the run (used when resolving relative paths in `urlsFile`).
+  ({List<String> args, File? tempUrlsFile}) buildOhaArgs(
+    HttpBenchmarkConfig config, {
+    required int durationSeconds,
+    int? requests,
+  }) {
+    final args = <String>[];
+    if (requests != null && requests > 0) {
+      args.addAll(['-n', '$requests']);
+    } else {
+      args.addAll(['-z', '${durationSeconds}s', '-w']);
+    }
+    args.addAll(['-c', '${config.load.concurrency}']);
+    if (config.load.timeoutSeconds > 0) {
+      args.addAll(['-t', '${config.load.timeoutSeconds}s']);
+    }
+    if (config.http.method != 'GET') {
+      args.addAll(['-m', config.http.method]);
+    }
+    if (config.load.disableKeepAlive) {
+      args.add('--disable-keepalive');
+    }
+    if (config.load.rateLimitQps != null && config.load.rateLimitQps! > 0) {
+      args.addAll(['-q', '${config.load.rateLimitQps}']);
+      if (config.load.latencyCorrection) {
+        args.add('--latency-correction');
+      }
+    }
+    for (final header in config.load.headers) {
+      args.addAll(['-H', header]);
+    }
+    if (config.load.bodyFile != null) {
+      final absBodyFile = _resolveFixtureFile(config.load.bodyFile!);
+      args.addAll(['-D', absBodyFile.path]);
+    } else if (config.load.body != null) {
+      args.addAll(['-d', config.load.body!]);
+    }
+    args.add('--no-tui');
+    args.addAll(config.oha.extraArgs);
+
+    File? tempUrlsFile;
+    if (config.load.urlsFile != null) {
+      final sourceFile = _resolveFixtureFile(config.load.urlsFile!);
+      final lines = sourceFile
+          .readAsLinesSync()
+          .map((line) => line.trim())
+          .where((line) => line.isNotEmpty && !line.startsWith('#'))
+          .map((line) => line.startsWith('http://') || line.startsWith('https://')
+              ? line
+              : '${config.http.baseUrl}$line')
+          .toList();
+      tempUrlsFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}'
+        'dartmark_urls_${pid}_${DateTime.now().microsecondsSinceEpoch}.txt',
+      )..writeAsStringSync('${lines.join('\n')}\n');
+      args.add('--urls-from-file');
+      args.add(tempUrlsFile.path);
+    } else {
+      args.add('${config.http.baseUrl}${config.http.endpoint}');
+    }
+
+    return (args: args, tempUrlsFile: tempUrlsFile);
+  }
+
   Future<_OhaRunResult> _runOha(
     HttpBenchmarkConfig config, {
     required int durationSeconds,
     int? requests,
     required String label,
   }) async {
-    final args = <String>[];
-    if (requests != null && requests > 0) {
-      args.addAll(['-n', '$requests']);
-    } else {
-      args.addAll(['-z', '${durationSeconds}s']);
-    }
-    args.addAll(['-c', '${config.load.concurrency}']);
-    if (config.load.connections > 0) {
-      args.addAll(['-r', '${config.load.connections}']);
-    }
-    if (config.load.timeoutSeconds > 0) {
-      args.addAll(['-t', '${config.load.timeoutSeconds}s']);
-    }
-    for (final header in config.load.headers) {
-      args.addAll(['-H', header]);
-    }
-    if (config.load.body != null) {
-      args.addAll(['-d', config.load.body!]);
-    }
-    args.add('--no-tui');
-    args.addAll(config.oha.extraArgs);
-    final url = '${config.http.baseUrl}${config.http.endpoint}';
-    args.add(url);
-
-    ProcessResult result = await Process.run(
-      config.oha.binaryPath,
-      [...args, '--output-format', 'json'],
-      runInShell: false,
-      workingDirectory: config.projectPath,
+    final prepared = buildOhaArgs(
+      config,
+      durationSeconds: durationSeconds,
+      requests: requests,
     );
-
-    if (result.exitCode != 0 &&
-        (result.stderr as String)
-            .contains("unexpected argument '--output-format'")) {
-      result = await Process.run(
+    try {
+      ProcessResult result = await Process.run(
         config.oha.binaryPath,
-        [...args, '--json'],
+        [...prepared.args, '--output-format', 'json'],
         runInShell: false,
         workingDirectory: config.projectPath,
       );
-    }
 
-    if (result.exitCode != 0) {
-      throw StateError('oha $label run failed: ${result.stderr}');
+      if (result.exitCode != 0 &&
+          (result.stderr as String)
+              .contains("unexpected argument '--output-format'")) {
+        result = await Process.run(
+          config.oha.binaryPath,
+          [...prepared.args, '--json'],
+          runInShell: false,
+          workingDirectory: config.projectPath,
+        );
+      }
+
+      if (result.exitCode != 0) {
+        throw StateError('oha $label run failed: ${result.stderr}');
+      }
+      return _OhaRunResult(
+        result.stdout as String,
+        result.stderr as String,
+        result.exitCode,
+      );
+    } finally {
+      if (prepared.tempUrlsFile != null && prepared.tempUrlsFile!.existsSync()) {
+        try {
+          prepared.tempUrlsFile!.deleteSync();
+        } catch (_) {}
+      }
     }
-    return _OhaRunResult(
-      result.stdout as String,
-      result.stderr as String,
-      result.exitCode,
-    );
   }
 
   Future<void> _stopServer(Process process, HttpBenchmarkConfig config) async {
@@ -478,11 +635,14 @@ class HttpRunner {
     return ((days * 86400) + (hours * 3600) + (minutes * 60) + seconds) * 1000;
   }
 
-  _OhaParsed _parseOhaOutput(String stdout, String stderr, int exitCode) {
+  static OhaParsed parseOhaOutput(
+    String stdout, {
+    int expectedStatus = HttpStatus.ok,
+  }) {
     final json = jsonDecode(stdout) as Map<String, dynamic>;
     final summary = json['summary'] as Map<String, dynamic>;
     final rps = (summary['requestsPerSec'] as num).toDouble();
-    final throughput = summary['sizePerSec'] as num;
+    final throughput = (summary['sizePerSec'] as num?)?.toDouble() ?? 0.0;
     final latencies = json['latencyPercentiles'] as Map<String, dynamic>;
     final p50 = (latencies['p50'] as num?)?.toDouble();
     final p95 = (latencies['p95'] as num?)?.toDouble();
@@ -491,19 +651,22 @@ class HttpRunner {
     if (p50 == null || p95 == null || p99 == null) {
       throw StateError('Unable to parse oha output.');
     }
+
     var errors = 0;
+    final expectedCode = '$expectedStatus';
     final scDistribution =
-        json['statusCodeDistribution'] as Map<String, dynamic>;
+        (json['statusCodeDistribution'] as Map<String, dynamic>?) ?? const {};
     for (final entry in scDistribution.entries) {
-      final code = entry.key;
-      final count = entry.value as int;
-      if (code.startsWith('2') || code.startsWith('3')) {
-        continue;
-      }
-      errors += count;
+      if (entry.key == expectedCode) continue;
+      errors += (entry.value as num).toInt();
+    }
+    final errDistribution =
+        (json['errorDistribution'] as Map<String, dynamic>?) ?? const {};
+    for (final value in errDistribution.values) {
+      errors += (value as num).toInt();
     }
 
-    return _OhaParsed(
+    return OhaParsed(
       rps: rps,
       p50: p50,
       p95: p95,
@@ -511,7 +674,7 @@ class HttpRunner {
       stability: p95 > 0 ? p99 / p95 : 1.0,
       p99: p99,
       errors: errors,
-      throughput: throughput.toDouble(),
+      throughput: throughput,
     );
   }
 
@@ -526,6 +689,28 @@ class HttpRunner {
   }
 }
 
+bool _jsonDeepEquals(Object? a, Object? b) {
+  if (a == b) return true;
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (!b.containsKey(entry.key) ||
+          !_jsonDeepEquals(entry.value, b[entry.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_jsonDeepEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 class _OhaRunResult {
   final String stdout;
   final String stderr;
@@ -534,7 +719,7 @@ class _OhaRunResult {
   _OhaRunResult(this.stdout, this.stderr, this.exitCode);
 }
 
-class _OhaParsed {
+class OhaParsed {
   final double rps;
   final double p50;
   final double p95;
@@ -544,7 +729,7 @@ class _OhaParsed {
   final int errors;
   final double throughput;
 
-  _OhaParsed({
+  OhaParsed({
     required this.rps,
     required this.p50,
     required this.p95,

@@ -1,0 +1,114 @@
+defaults:
+  warmupSeconds: 2
+  durationSeconds: 10
+  concurrencyLevels: [32, 128]
+  timeoutSeconds: 5
+
+scenarios:
+  - id: plaintext
+    name: Plaintext
+    description: Minimal GET /plaintext baseline measuring pure HTTP and framework dispatch overhead.
+    method: GET
+    endpoint: /plaintext
+    expectedStatus: 200
+    expectedBody: "Hello, World!"
+
+  - id: routing
+    name: Dynamic Routing
+    description: 50+ route table with multi-segment path params, query parsing, and header extraction across rotating URLs.
+    method: GET
+    endpoint: /api/v1/orgs/acme/users/42/posts/101?include=comments&limit=20&sort=desc
+    urlsFile: configs/http/fixtures/routing_urls.txt
+    headers:
+      - "X-Request-Id: req-bench-001"
+      - "Accept-Language: en-US"
+    expectedStatus: 200
+    expectedJson:
+      orgId: acme
+      userId: "42"
+      postId: "101"
+      include: comments
+      limit: 20
+      sort: desc
+      requestId: req-bench-001
+      locale: en-US
+
+  - id: json_post
+    name: JSON POST
+    description: Nested 3 KB JSON order payload decoded, validated, aggregated, and re-serialized.
+    method: POST
+    endpoint: /api/v1/orders
+    headers:
+      - "Content-Type: application/json"
+    bodyFile: configs/http/fixtures/order_payload.json
+    expectedStatus: 200
+    expectedJson:
+      orderId: ord-2026-0001
+      customerId: cust-42
+      lineItems: 20
+      itemCount: 50
+      subtotalCents: 180000
+      currency: USD
+      status: accepted
+
+  - id: large_json
+    name: Large JSON
+    description: Dynamically constructs and serializes a 100-item (~50 KB) JSON feed response per request.
+    method: GET
+    endpoint: /api/v1/feed?limit=100
+    expectedStatus: 200
+    expectedJsonFields:
+      count: 100
+    minBodyBytes: 30000
+
+  - id: middleware
+    name: Middleware Pipeline
+    description: 4-layer middleware stack (Request-ID, CORS, Bearer Auth context injection, Timing) on a protected route.
+    method: GET
+    endpoint: /api/v1/protected/profile
+    headers:
+      - "Authorization: Bearer bench-secret-token"
+      - "X-Request-Id: req-mw-001"
+      - "Origin: https://dartmark.dev"
+    expectedStatus: 200
+    expectedJson:
+      userId: usr-100
+      role: admin
+      requestId: req-mw-001
+      authenticated: true
+    expectedHeaders:
+      x-request-id: req-mw-001
+      access-control-allow-origin: https://dartmark.dev
+      x-response-time-us: "*"
+
+  - id: error_400
+    name: Validation Rejection
+    description: Invalid JSON POST payload rejected with HTTP 400 to measure error-path and validation overhead.
+    method: POST
+    endpoint: /api/v1/orders
+    headers:
+      - "Content-Type: application/json"
+    body: '{"orderId":"","customer":{"id":"cust-bad","email":"not-an-email"},"currency":"USD","items":[]}'
+    expectedStatus: 400
+    expectedJson:
+      error: invalid_order
+
+  - id: open_loop_p99
+    name: Open-Loop P99
+    description: Fixed-rate 2,000 QPS JSON POST with coordinated-omission latency correction to measure true tail latency jitter.
+    method: POST
+    endpoint: /api/v1/orders
+    headers:
+      - "Content-Type: application/json"
+    bodyFile: configs/http/fixtures/order_payload.json
+    rateLimitQps: 2000
+    latencyCorrection: true
+    expectedStatus: 200
+    expectedJson:
+      orderId: ord-2026-0001
+      customerId: cust-42
+      lineItems: 20
+      itemCount: 50
+      subtotalCents: 180000
+      currency: USD
+      status: accepted

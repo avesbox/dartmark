@@ -13,18 +13,18 @@ packages:
     dependency: "direct main"
     description:
       name: acanthis
-      sha256: "99c7e38da9b13d1c97d39972596b568bc4e9b2bdc06f54822081123616a6481d"
+      sha256: "8a1aae91d4f43011c8bf8512eb2feb1455455be6dfa2584a614738a411e3af2b"
       url: "https://pub.dev"
     source: hosted
-    version: "2.0.0"
+    version: "2.1.0"
   ack:
     dependency: "direct main"
     description:
       name: ack
-      sha256: "58546330839c455e5816c31be0b708a33f6b57ecd580d61f86d21c3df612f081"
+      sha256: "49f53cdd1f5fc8208642ac27928a1e5ae5c085d20acfb26ba74abc1127cd9c86"
       url: "https://pub.dev"
     source: hosted
-    version: "1.7.0"
+    version: "1.7.1"
   analyzer:
     dependency: transitive
     description:
@@ -229,10 +229,10 @@ packages:
     dependency: "direct main"
     description:
       name: luthor
-      sha256: e0545d7587a1236b999aed03ab5f2983708d7f700ce09038f95b4eebf00fd0e9
+      sha256: "24460c91b8fcd30016a1ec3957c56debc15ce4b2b3e4ca9378f3cee7a5bd2c83"
       url: "https://pub.dev"
     source: hosted
-    version: "1.0.0"
+    version: "1.1.0"
   matcher:
     dependency: transitive
     description:
@@ -257,14 +257,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.0"
-  nanoid2:
-    dependency: transitive
-    description:
-      name: nanoid2
-      sha256: "665594e1969ee90fc3b521c7ddda2194ae3ed8e2a7c946ac62727ec8469c1449"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.1.0"
   node_preamble:
     dependency: transitive
     description:

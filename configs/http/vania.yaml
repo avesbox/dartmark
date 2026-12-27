@@ -13,6 +13,7 @@ run:
   command: bin/server.exe
   env:
     PORT: 8081
+    APP_ISOLATES: 1
 http:
   baseUrl: http://127.0.0.1:8081
   endpoint: /api/echo

@@ -1,0 +1,12 @@
+/api/v1/orgs/acme/users/42/posts/101?include=comments&limit=20&sort=desc
+/api/v1/orgs/globex/users/7/posts/204?include=author&limit=10&sort=asc
+/api/v1/orgs/initech/users/99/posts/309?include=tags&limit=50&sort=desc
+/api/v1/orgs/umbrella/users/15/posts/412?include=comments&limit=25&sort=asc
+/api/v1/orgs/soylent/users/88/posts/518?include=metrics&limit=30&sort=desc
+/api/v1/orgs/stark/users/101/posts/622?include=comments&limit=15&sort=desc
+/api/v1/orgs/wayne/users/33/posts/735?include=author&limit=40&sort=asc
+/api/v1/orgs/cyberdyne/users/54/posts/849?include=tags&limit=5&sort=desc
+/api/v1/orgs/hooli/users/61/posts/951?include=comments&limit=20&sort=asc
+/api/v1/orgs/piedpiper/users/12/posts/1064?include=metrics&limit=100&sort=desc
+/api/v1/orgs/weyland/users/77/posts/1178?include=author&limit=12&sort=asc
+/api/v1/orgs/tyrell/users/29/posts/1283?include=comments&limit=35&sort=desc

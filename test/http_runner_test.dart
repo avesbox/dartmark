@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartmark/src/http_config.dart';
+import 'package:dartmark/src/http_runner.dart';
 import 'package:dartmark/src/orm_config.dart';
 import 'package:dartmark/src/package.dart';
 import 'package:dartmark/src/validation_config.dart';
@@ -58,6 +60,114 @@ RssAnon:\t   18000 kB
       expect(orm.framework, 'loxia');
       expect(orm.metadata.toMap(nameField: 'framework')['framework'], 'loxia');
     });
+  });
 
+  group('HTTP scenarios and oha runner', () {
+    test('parses shared HTTP scenarios and applies them onto framework config',
+        () {
+      final scenariosFile =
+          HttpScenariosFile.fromYaml(File('configs/http/scenarios.yaml'));
+      expect(
+        scenariosFile.scenarios.map((s) => s.id),
+        containsAll([
+          'plaintext',
+          'routing',
+          'json_post',
+          'large_json',
+          'middleware',
+          'error_400',
+          'open_loop_p99',
+        ]),
+      );
+
+      final base =
+          HttpBenchmarkConfig.fromYaml(File('configs/http/serinus.yaml'));
+      final jsonPost =
+          scenariosFile.scenarios.firstWhere((s) => s.id == 'json_post');
+      final applied = base.withScenario(jsonPost);
+
+      expect(applied.http.method, 'POST');
+      expect(applied.http.endpoint, '/api/v1/orders');
+      expect(applied.load.bodyFile, 'configs/http/fixtures/order_payload.json');
+      expect(applied.load.body, isNull);
+      expect(applied.load.concurrencyLevels, [32, 128]);
+    });
+
+    test('builds oha args for POST bodyFile, urlsFile, and disableKeepAlive',
+        () {
+      final runner = HttpRunner();
+      final base =
+          HttpBenchmarkConfig.fromYaml(File('configs/http/dart_io.yaml'));
+      final scenarios =
+          HttpScenariosFile.fromYaml(File('configs/http/scenarios.yaml'))
+              .scenarios;
+
+      final postCfg =
+          base.withScenario(scenarios.firstWhere((s) => s.id == 'json_post'));
+      final postPrepared = runner.buildOhaArgs(postCfg, durationSeconds: 10);
+      expect(postPrepared.args, containsAllInOrder(['-m', 'POST']));
+      expect(postPrepared.args, contains('-D'));
+      expect(postPrepared.args, isNot(contains('-r')));
+      expect(postPrepared.tempUrlsFile, isNull);
+
+      final routingCfg =
+          base.withScenario(scenarios.firstWhere((s) => s.id == 'routing'));
+      final routingPrepared =
+          runner.buildOhaArgs(routingCfg, durationSeconds: 10);
+      try {
+        expect(routingPrepared.args, contains('--urls-from-file'));
+        expect(routingPrepared.tempUrlsFile, isNotNull);
+        final lines = routingPrepared.tempUrlsFile!.readAsLinesSync();
+        expect(lines.length, greaterThanOrEqualTo(10));
+        expect(lines.first, startsWith('http://127.0.0.1:8081/api/v1/orgs/'));
+      } finally {
+        routingPrepared.tempUrlsFile?.deleteSync();
+      }
+
+      final openLoopCfg = base.withScenario(
+        scenarios.firstWhere((s) => s.id == 'open_loop_p99'),
+      );
+      final openLoopPrepared =
+          runner.buildOhaArgs(openLoopCfg, durationSeconds: 10);
+      expect(openLoopPrepared.args, containsAllInOrder(['-q', '2000']));
+      expect(openLoopPrepared.args, contains('--latency-correction'));
+
+      final churnCfg = base.copyWith(
+        load: base.load.copyWith(disableKeepAlive: true),
+      );
+      final churnPrepared = runner.buildOhaArgs(churnCfg, durationSeconds: 10);
+      expect(churnPrepared.args, contains('--disable-keepalive'));
+    });
+
+    test('parseOhaOutput honors expectedStatus and counts errorDistribution',
+        () {
+      final sampleOutput = jsonEncode({
+        'summary': {
+          'requestsPerSec': 12345.0,
+          'sizePerSec': 512000.0,
+          'average': 0.002,
+        },
+        'latencyPercentiles': {
+          'p50': 0.001,
+          'p95': 0.003,
+          'p99': 0.006,
+        },
+        'statusCodeDistribution': {
+          '400': 5000,
+          '500': 2,
+        },
+        'errorDistribution': {
+          'timeout': 3,
+        },
+      });
+
+      final parsed = HttpRunner.parseOhaOutput(
+        sampleOutput,
+        expectedStatus: 400,
+      );
+      expect(parsed.rps, 12345.0);
+      expect(parsed.errors, 5);
+      expect(parsed.stability, closeTo(2.0, 0.0001));
+    });
   });
 }

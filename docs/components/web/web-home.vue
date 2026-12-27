@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Table, { Column } from '../table.vue'
 import ComparePanel, { CompareGroup, ComparePackageOption } from '../compare-panel.vue'
-import { Mapper } from '../benchmarks/benchmarks'
+import { HttpScenario, Mapper } from '../benchmarks/benchmarks'
 import { QuestionIcon } from '../home/icons'
 
 interface ToggleableColumn extends Column {
@@ -25,6 +25,9 @@ const allColumns: ToggleableColumn[] = [
 ]
 
 const visibleKeys = ref<Set<string>>(new Set(allColumns.filter((c) => c.default).map((c) => c.key)))
+const availableScenarios = ref<HttpScenario[]>([])
+const selectedScenario = ref<string | null>(null)
+const scenarioDropdownOpen = ref(false)
 const selectedConcurrency = ref<number | null>(null)
 const concurrencyDropdownOpen = ref(false)
 const columnDropdownOpen = ref(false)
@@ -33,25 +36,45 @@ const compareLeft = ref('')
 const compareRight = ref('')
 const columnDropdownRef = ref<HTMLElement | null>(null)
 const concurrencyDropdownRef = ref<HTMLElement | null>(null)
+const scenarioDropdownRef = ref<HTMLElement | null>(null)
 
 const allData = ref<any[]>([])
 
 const myColumns = computed<Column[]>(() => allColumns.filter((c) => visibleKeys.value.has(c.key)))
 
+const selectedScenarioMeta = computed(() =>
+  availableScenarios.value.find((s) => s.id === selectedScenario.value),
+)
+
 const availableConcurrencies = computed<number[]>(() => {
-  const values = [...new Set(allData.value.map((record) => record.concurrency).filter((v) => v != null))]
+  const scoped = selectedScenario.value == null
+    ? allData.value
+    : allData.value.filter((record) => record.scenario == null || record.scenario === selectedScenario.value)
+  const values = [...new Set(scoped.map((record) => record.concurrency).filter((v) => v != null))]
   return values.sort((a, b) => a - b)
 })
 
 const data = computed(() => {
-  if (selectedConcurrency.value == null) return allData.value
-  return allData.value.filter((record) => record.concurrency === selectedConcurrency.value)
+  return allData.value.filter((record) => {
+    if (selectedScenario.value != null && record.scenario != null && record.scenario !== selectedScenario.value) {
+      return false
+    }
+    if (selectedConcurrency.value != null && record.concurrency !== selectedConcurrency.value) {
+      return false
+    }
+    return true
+  })
 })
 
 const comparePackages = computed<ComparePackageOption[]>(() => {
   const http = Mapper.instance.backendBenchmarks
   const byRps = [...(http?.results || [])]
-    .filter((r) => selectedConcurrency.value == null || r.concurrency === selectedConcurrency.value)
+    .filter((r) => {
+      if (selectedScenario.value != null && r.scenario != null && r.scenario !== selectedScenario.value) {
+        return false
+      }
+      return selectedConcurrency.value == null || r.concurrency === selectedConcurrency.value
+    })
     .sort((a, b) => b.rps - a.rps)
   const seen = new Set<string>()
   const list: ComparePackageOption[] = []
@@ -69,12 +92,12 @@ const comparePackages = computed<ComparePackageOption[]>(() => {
 
 const compareGroups = computed<CompareGroup[]>(() => {
   const httpResults = Mapper.instance.backendBenchmarks?.results || []
-  const l = httpResults.find(
-    (r) => r.framework === compareLeft.value && r.concurrency === selectedConcurrency.value,
-  )
-  const r = httpResults.find(
-    (rec) => rec.framework === compareRight.value && rec.concurrency === selectedConcurrency.value,
-  )
+  const matches = (rec: any, fw: string) =>
+    rec.framework === fw &&
+    rec.concurrency === selectedConcurrency.value &&
+    (selectedScenario.value == null || rec.scenario == null || rec.scenario === selectedScenario.value)
+  const l = httpResults.find((rec) => matches(rec, compareLeft.value))
+  const r = httpResults.find((rec) => matches(rec, compareRight.value))
   const toMb = (b?: number) => (b && b > 0 ? Number((b / (1024 * 1024)).toFixed(2)) : null)
 
   const memoryMetrics = [
@@ -176,6 +199,9 @@ const handleClickOutside = (event: MouseEvent) => {
   if (concurrencyDropdownRef.value && !concurrencyDropdownRef.value.contains(event.target as Node)) {
     concurrencyDropdownOpen.value = false
   }
+  if (scenarioDropdownRef.value && !scenarioDropdownRef.value.contains(event.target as Node)) {
+    scenarioDropdownOpen.value = false
+  }
 }
 
 const specs = ref<{ label: string; value: string }[]>([])
@@ -221,6 +247,8 @@ onMounted(() => {
   for (const record of records) {
     allData.value.push({
       name: record.framework,
+      scenario: record.scenario ?? null,
+      scenarioName: record.scenarioName ?? record.scenario ?? null,
       coldStart: record.coldStartMs,
       coldStart_unit: 'ms',
       rps: Number(record.rps).toFixed(2),
@@ -253,10 +281,15 @@ onMounted(() => {
     })
   }
 
+  availableScenarios.value = Mapper.instance.getAvailableHttpScenarios()
+  selectedScenario.value = availableScenarios.value[0]?.id ?? null
   selectedConcurrency.value = availableConcurrencies.value[0] ?? null
 
   const sortedIds = [...records]
-    .filter((r) => r.concurrency === selectedConcurrency.value)
+    .filter((r) =>
+      r.concurrency === selectedConcurrency.value &&
+      (selectedScenario.value == null || r.scenario == null || r.scenario === selectedScenario.value),
+    )
     .sort((a, b) => b.rps - a.rps)
     .map((r) => r.framework)
   const params = new URLSearchParams(window.location.search)
@@ -298,7 +331,7 @@ onBeforeUnmount(() => {
         <h1 class="dm-serif-title">Web Frameworks</h1>
       </div>
       <p class="dm-lead">
-        Concurrent HTTP JSON echo benchmarks comparing throughput, tail latency, CPU utilization, and active-load memory consumption across Dart server frameworks.
+        {{ selectedScenarioMeta?.description || 'Multi-scenario HTTP benchmarks comparing throughput, tail latency, CPU utilization, and active-load memory consumption across Dart server frameworks.' }}
       </p>
     </div>
 
@@ -328,6 +361,25 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="dm-toolbar-right">
+        <div v-if="availableScenarios.length > 1" ref="scenarioDropdownRef" class="relative">
+          <button @click="scenarioDropdownOpen = !scenarioDropdownOpen" class="dm-control-btn">
+            Scenario: {{ selectedScenarioMeta?.name ?? selectedScenario ?? 'All' }}
+            <span aria-hidden="true">{{ scenarioDropdownOpen ? '▴' : '▾' }}</span>
+          </button>
+          <div v-if="scenarioDropdownOpen" class="dm-dropdown">
+            <button
+              v-for="scenario in availableScenarios"
+              :key="scenario.id"
+              type="button"
+              class="dm-dropdown-item"
+              @click="selectedScenario = scenario.id; scenarioDropdownOpen = false"
+            >
+              <span>{{ scenario.name }}</span>
+              <span v-if="selectedScenario === scenario.id" class="dm-check">✓</span>
+            </button>
+          </div>
+        </div>
+
         <div ref="concurrencyDropdownRef" class="relative">
           <button @click="concurrencyDropdownOpen = !concurrencyDropdownOpen" class="dm-control-btn">
             Concurrency: {{ selectedConcurrency ?? 'All' }}
@@ -372,7 +424,7 @@ onBeforeUnmount(() => {
     <ComparePanel
       v-if="viewMode === 'compare' && comparePackages.length >= 2"
       eyebrow="HEAD-TO-HEAD · WEB FRAMEWORKS"
-      :context-label="selectedConcurrency != null ? `Concurrency ${selectedConcurrency}` : undefined"
+      :context-label="[selectedScenarioMeta?.name, selectedConcurrency != null ? `Concurrency ${selectedConcurrency}` : null].filter(Boolean).join(' · ') || undefined"
       :packages="comparePackages"
       v-model:left="compareLeft"
       v-model:right="compareRight"

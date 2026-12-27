@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import StatCard, { StatItem } from '../stat-card.vue'
-import { HttpPackage, Mapper } from '../benchmarks/benchmarks'
+import { HttpPackage, HttpScenario, Mapper } from '../benchmarks/benchmarks'
 import { useData } from 'vitepress'
 
 const props = defineProps<{
@@ -12,10 +12,18 @@ const { params } = useData()
 
 const pkg = ref<HttpPackage | undefined>(undefined)
 const stats = ref<StatItem[]>([])
+const availableScenarios = ref<HttpScenario[]>([])
+const selectedScenario = ref<string | null>(null)
+const scenarioDropdownOpen = ref(false)
+const scenarioDropdownRef = ref<HTMLElement | null>(null)
 const availableConcurrencies = ref<number[]>([])
 const selectedConcurrency = ref<number | null>(null)
 const concurrencyDropdownOpen = ref(false)
 const concurrencyDropdownRef = ref<HTMLElement | null>(null)
+
+const selectedScenarioMeta = computed(() =>
+  availableScenarios.value.find((s) => s.id === selectedScenario.value),
+)
 
 const formatMb = (bytes?: number) => (bytes && bytes > 0 ? (bytes / (1024 * 1024)).toFixed(2) : 'N/A')
 
@@ -32,7 +40,10 @@ const updateStats = () => {
   const records = Mapper.instance.backendBenchmarks?.results || []
   const targetFramework = props?.pkg ?? params.value?.pkg
   const rec = records.find(
-    (v) => v.framework === targetFramework && v.concurrency === selectedConcurrency.value,
+    (v) =>
+      v.framework === targetFramework &&
+      v.concurrency === selectedConcurrency.value &&
+      (selectedScenario.value == null || v.scenario == null || v.scenario === selectedScenario.value),
   )
 
   if (!rec) {
@@ -107,6 +118,9 @@ const handleClickOutside = (event: MouseEvent) => {
   if (concurrencyDropdownRef.value && !concurrencyDropdownRef.value.contains(event.target as Node)) {
     concurrencyDropdownOpen.value = false
   }
+  if (scenarioDropdownRef.value && !scenarioDropdownRef.value.contains(event.target as Node)) {
+    scenarioDropdownOpen.value = false
+  }
 }
 
 onMounted(() => {
@@ -114,6 +128,8 @@ onMounted(() => {
   const records = Mapper.instance.backendBenchmarks?.results || []
   const target = props?.pkg ?? params.value?.pkg
   pkg.value = Mapper.instance.backendBenchmarks?.packages.find((p) => p.framework === target)
+  availableScenarios.value = Mapper.instance.getAvailableHttpScenarios()
+  selectedScenario.value = availableScenarios.value[0]?.id ?? null
   availableConcurrencies.value = [
     ...new Set(records.filter((v) => v.framework === target).map((v) => v.concurrency)),
   ].sort((a, b) => a - b)
@@ -157,6 +173,25 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="dm-toolbar">
+      <div v-if="availableScenarios.length > 1" ref="scenarioDropdownRef" class="relative">
+        <button @click="scenarioDropdownOpen = !scenarioDropdownOpen" class="dm-control-btn">
+          Scenario: {{ selectedScenarioMeta?.name ?? selectedScenario ?? 'N/A' }}
+          <span aria-hidden="true">{{ scenarioDropdownOpen ? '▴' : '▾' }}</span>
+        </button>
+        <div v-if="scenarioDropdownOpen" class="dm-dropdown">
+          <button
+            v-for="scenario in availableScenarios"
+            :key="scenario.id"
+            type="button"
+            class="dm-dropdown-item"
+            @click="selectedScenario = scenario.id; scenarioDropdownOpen = false; updateStats()"
+          >
+            <span>{{ scenario.name }}</span>
+            <span v-if="selectedScenario === scenario.id" class="dm-check">✓</span>
+          </button>
+        </div>
+      </div>
+
       <div ref="concurrencyDropdownRef" class="relative">
         <button @click="concurrencyDropdownOpen = !concurrencyDropdownOpen" class="dm-control-btn">
           Concurrency: {{ selectedConcurrency ?? 'N/A' }}
@@ -218,7 +253,9 @@ onBeforeUnmount(() => {
 }
 .dm-toolbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 10px;
   margin-bottom: 16px;
 }
 .dm-dropdown-item {
