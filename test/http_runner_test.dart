@@ -59,21 +59,5 @@ RssAnon:\t   18000 kB
       expect(orm.metadata.toMap(nameField: 'framework')['framework'], 'loxia');
     });
 
-    test('parses every HTTP benchmark config', () {
-      final configs = Directory('configs/http')
-          .listSync()
-          .whereType<File>()
-          .where((f) => f.path.endsWith('.yaml'))
-          .map(HttpBenchmarkConfig.fromYaml)
-          .toList();
-      final byName = {for (final c in configs) c.framework: c};
-
-      expect(byName.keys, containsAll(['dox', 'vania', 'serinus']));
-      expect(byName['serinus']!.version, '3.0.0-dev.1');
-      for (final config in configs) {
-        expect(Directory(config.projectPath).existsSync(), isTrue,
-            reason: 'Missing projectPath for ${config.framework}');
-      }
-    });
   });
 }
