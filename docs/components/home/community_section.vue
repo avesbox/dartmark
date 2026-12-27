@@ -4,8 +4,10 @@ import { Mapper } from '../benchmarks/benchmarks'
 
 const topHttp = computed(() => Mapper.instance.getBenchmarksForBackend()[0])
 const topValidation = computed(() => Mapper.instance.getBenchmarksForValidation()[0])
+const topReactivity = computed(() => Mapper.instance.getBenchmarksForReactivity()[0])
 const httpCount = computed(() => Mapper.instance.getFrameworkPackages().length)
 const validationCount = computed(() => Mapper.instance.validationBenchmarks?.packages?.length ?? 0)
+const reactivityCount = computed(() => Mapper.instance.getReactivityPackages().length)
 const dartVersion = computed(
   () => (Mapper.instance.validationBenchmarks?.dart ?? Mapper.instance.backendBenchmarks?.dart ?? 'Dart').split(' ')[0],
 )
@@ -19,7 +21,7 @@ const dartVersion = computed(
         Real numbers.<br /><em>Side by side.</em>
       </h1>
       <p class="dm-lead dm-hero-desc">
-        Reproducible AOT benchmarks comparing Dart web frameworks and validation libraries — measuring throughput, tail latency, and memory consumption under real load.
+        Reproducible AOT benchmarks comparing Dart web frameworks and validation libraries, measuring throughput, tail latency, and memory consumption under real load.
       </p>
       <div class="dm-hero-actions">
         <a class="dm-btn-primary" href="/web/">
@@ -31,7 +33,7 @@ const dartVersion = computed(
       </div>
       <div class="dm-hero-meta">
         <span><code>Dart {{ dartVersion }}</code></span>
-        <span>{{ httpCount }} web frameworks · {{ validationCount }} validators · AOT compiled</span>
+        <span>{{ httpCount }} web frameworks · {{ validationCount }} validators · {{ reactivityCount }} state libraries · AOT compiled</span>
       </div>
     </div>
 
@@ -68,6 +70,19 @@ const dartVersion = computed(
           </div>
           <div class="dm-snapshot-metric">
             <strong>{{ Math.round(topValidation.benchmarks[0]?.avgScore ?? 0).toLocaleString() }}</strong>
+            <span>ops/s</span>
+          </div>
+        </div>
+        <div v-if="topReactivity" class="dm-snapshot-row">
+          <div>
+            <p class="dm-snapshot-kicker">03 / REACTIVITY</p>
+            <p class="dm-snapshot-name">{{ topReactivity.package }}</p>
+            <p class="dm-snapshot-sub">
+              Diamond (100) · {{ (topReactivity.activeCase?.avgTime ?? 0).toFixed(0) }} ns/op
+            </p>
+          </div>
+          <div class="dm-snapshot-metric">
+            <strong>{{ Math.round(topReactivity.activeCase?.avgScore ?? 0).toLocaleString() }}</strong>
             <span>ops/s</span>
           </div>
         </div>

@@ -1,0 +1,14 @@
+name: minimal_mvn
+paradigm: notifier
+projectPath: frameworks/reactivity/minimal_mvn
+version: 4.0.0
+description: Minimal Model-View-Notifier (MVN) state management with lazy notifiers, selectors, and lightweight locator for Dart and Flutter.
+publisher: alessiosalvadorini.dev
+publisherUrl: https://pub.dev/packages/minimal_mvn
+homepage: https://pub.dev/packages/minimal_mvn
+repository: https://github.com/alessiosalvadorini/minimal_mvn
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

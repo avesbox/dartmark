@@ -1,5 +1,5 @@
 framework: netto
-projectPath: frameworks/netto
+projectPath: frameworks/web/netto
 version: 0.1.5
 repository: https://github.com/namzug16/netto
 build:

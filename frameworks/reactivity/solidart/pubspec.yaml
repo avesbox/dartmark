@@ -1,0 +1,11 @@
+name: solidart_bench
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  reactivity_bench_core:
+    path: ../shared
+  solidart: ^2.8.6

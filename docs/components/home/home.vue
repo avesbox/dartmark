@@ -1,7 +1,8 @@
-<script setup lang="ts">
+<script setup>
 import CommunitySection from './community_section.vue'
 import HttpBenchResults from './http_bench_results.vue'
 import ValidationBenchResults from './validation_bench_results.vue'
+import ReactivityBenchResults from './reactivity_bench_results.vue'
 </script>
 
 <template>
@@ -9,5 +10,6 @@ import ValidationBenchResults from './validation_bench_results.vue'
     <CommunitySection />
     <HttpBenchResults />
     <ValidationBenchResults />
+    <ReactivityBenchResults />
   </div>
 </template>

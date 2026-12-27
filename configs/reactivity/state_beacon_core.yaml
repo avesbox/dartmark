@@ -1,0 +1,14 @@
+name: state_beacon_core
+paradigm: signals
+projectPath: frameworks/reactivity/state_beacon_core
+version: 3.1.5
+description: Predictable, glitch-free fine-grained reactive primitives (Beacon.writable, Beacon.derived, Beacon.effect) for Dart.
+publisher: jinyus
+publisherUrl: https://github.com/jinyus
+homepage: https://github.com/jinyus/dart_beacon
+repository: https://github.com/jinyus/dart_beacon
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

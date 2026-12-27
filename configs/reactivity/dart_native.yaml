@@ -1,0 +1,15 @@
+name: dart_native
+baseline: true
+paradigm: baseline
+projectPath: frameworks/reactivity/dart_native
+version: 1.0.0
+description: Plain Dart callback listeners and direct recomputation used as the reference reactivity baseline.
+publisher: dart.dev
+publisherUrl: https://dart.dev
+homepage: https://dart.dev
+repository: https://dart.dev
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

@@ -1,5 +1,5 @@
 framework: vania
-projectPath: frameworks/vania
+projectPath: frameworks/web/vania
 version: 2.1.0
 description: Fast, simple, and powerful backend framework for Dart.
 publisher: vdart.dev

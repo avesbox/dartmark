@@ -1,5 +1,5 @@
 framework: dox
-projectPath: frameworks/dox
+projectPath: frameworks/web/dox
 version: 3.2.20
 description: A perfect solution for your web backend development with Dart that offers a wide range of features to help you build powerful and scalable web applications.
 publisher: dartondox.dev

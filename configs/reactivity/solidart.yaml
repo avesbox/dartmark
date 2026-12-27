@@ -1,0 +1,14 @@
+name: solidart
+paradigm: signals
+projectPath: frameworks/reactivity/solidart
+version: 2.8.6
+description: SolidJS-inspired fine-grained reactive state management for Dart built on alien_signals.
+publisher: nank1ro
+publisherUrl: https://github.com/nank1ro
+homepage: https://docs.page/nank1ro/solidart
+repository: https://github.com/nank1ro/solidart
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

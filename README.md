@@ -22,7 +22,7 @@ Remember to also add the name of the library in the `bin/dartmark.dart` file oth
 
 	 ```yaml
 	 framework: serinus
-	 projectPath: frameworks/serinus
+	 projectPath: frameworks/web/serinus
 	 version: 1.0.0
 	 build:
 		 command: dart

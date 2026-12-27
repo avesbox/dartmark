@@ -121,11 +121,69 @@ type ValidationResult = {
 	version: string;
 }
 
+export type ReactivityPackage = {
+	name: string
+	baseline?: boolean
+	paradigm?: string
+	version: string
+	description: string
+	publisher: string
+	publisherUrl: string
+	repository: string
+	homepage: string
+	features: {
+		title: string
+		description: string
+	}[]
+}
+
+export type ReactivityCaseEntry = {
+	name: string;
+	glitchFree?: boolean;
+	warningMessage?: string | null;
+	avgScore: number;
+	vsBaselinePct?: number | null;
+	stdDevPercentage: number;
+	stdDev: number;
+	avgTime: number;
+	minTime: number;
+	maxTime: number;
+	p50Time: number;
+	p75Time: number;
+	p95Time: number;
+	p99Time: number;
+	avgScorePercentage?: number;
+}
+
+export type ReactivityResult = {
+	package: string;
+	paradigm?: string;
+	isBaseline?: boolean;
+	version: string;
+	memoryUsedBytes?: number;
+	avgMemoryUsedBytes?: number;
+	size?: number;
+	benchmarks: ReactivityCaseEntry[];
+}
+
+type ReactivityBenchmarks = {
+	id: string;
+	results: ReactivityResult[];
+	baselinePackage?: string;
+	date: string;
+	dart: string;
+	cpu: string;
+	system: string;
+	memory: string;
+	packages: ReactivityPackage[];
+}
+
 export class Mapper {
     static #instance: Mapper;
 
 	readonly backendBenchmarks: HttpBenchmarks | undefined = charts.filter((benchmark: any) => benchmark.id === 'http')?.[0];
 	readonly validationBenchmarks: ValidationBenchmarks | undefined = charts.filter((benchmark: any) => benchmark.id === 'validation')?.[0];
+	readonly reactivityBenchmarks: ReactivityBenchmarks | undefined = charts.filter((benchmark: any) => benchmark.id === 'reactivity')?.[0];
 
     private constructor() {}
 
@@ -244,4 +302,68 @@ export class Mapper {
 		}
 		return sortedResults.slice(0, 6);
     }
+
+	public getReactivityBaselineId(): string {
+		if (this.reactivityBenchmarks?.baselinePackage) {
+			return this.reactivityBenchmarks.baselinePackage;
+		}
+		const marked = this.reactivityBenchmarks?.packages?.find((p) => p.baseline)?.name;
+		if (marked) return marked;
+		const hasNative = this.reactivityBenchmarks?.results?.some((r) => r.package === 'dart_native');
+		return hasNative ? 'dart_native' : '';
+	}
+
+	public isReactivityBaseline(name: string): boolean {
+		const id = this.getReactivityBaselineId();
+		return id !== '' && name === id;
+	}
+
+	public getReactivityPackages(): ReactivityPackage[] {
+		return (this.reactivityBenchmarks?.packages || []).filter(
+			(p) => !p.baseline && !this.isReactivityBaseline(p.name),
+		);
+	}
+
+	public getReactivityBaselineResult(): ReactivityResult | undefined {
+		const id = this.getReactivityBaselineId();
+		if (!id) return undefined;
+		return (this.reactivityBenchmarks?.results || []).find(
+			(r) => r.isBaseline || r.package === id,
+		);
+	}
+
+	public computeReactivityVsBaselinePct(result: ReactivityResult, caseName: string): number | null {
+		if (result.isBaseline || this.isReactivityBaseline(result.package)) return 0;
+		const entry = result.benchmarks.find((b) => b.name === caseName);
+		if (!entry) return null;
+		if (typeof entry.vsBaselinePct === 'number' && Number.isFinite(entry.vsBaselinePct)) {
+			return entry.vsBaselinePct;
+		}
+		const baseEntry = this.getReactivityBaselineResult()?.benchmarks.find((b) => b.name === caseName);
+		if (!baseEntry || baseEntry.avgScore <= 0) return null;
+		return Number((((entry.avgScore - baseEntry.avgScore) / baseEntry.avgScore) * 100).toFixed(2));
+	}
+
+	public getBenchmarksForReactivity(caseName = 'diamond_100') {
+		const results = (this.reactivityBenchmarks?.results || []).filter(
+			(r) => !r.isBaseline && !this.isReactivityBaseline(r.package),
+		);
+		const scoreOf = (r: ReactivityResult) =>
+			r.benchmarks.find((b) => b.name === caseName)?.avgScore ?? r.benchmarks[0]?.avgScore ?? 0;
+		const sorted = [...results].sort((a, b) => scoreOf(b) - scoreOf(a));
+		const topScore = sorted[0] ? scoreOf(sorted[0]) : 0;
+		return sorted.slice(0, 6).map((r) => {
+			const entry = r.benchmarks.find((b) => b.name === caseName) ?? r.benchmarks[0];
+			return {
+				...r,
+				activeCase: entry
+					? {
+						...entry,
+						vsBaselinePct: this.computeReactivityVsBaselinePct(r, entry.name),
+						avgScorePercentage: topScore > 0 ? (entry.avgScore / topScore) * 100 : 0,
+					}
+					: undefined,
+			};
+		});
+	}
 }

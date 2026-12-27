@@ -6,6 +6,8 @@ import 'package:dartmark/src/http_runner.dart';
 import 'package:dartmark/src/orm_config.dart';
 import 'package:dartmark/src/orm_runner.dart';
 import 'package:dartmark/src/package.dart';
+import 'package:dartmark/src/reactivity_config.dart';
+import 'package:dartmark/src/reactivity_runner.dart';
 import 'package:dartmark/src/validation_config.dart';
 import 'package:yaml/yaml.dart';
 
@@ -13,6 +15,7 @@ class Executor {
   final List<String> validationConfigs;
   final List<String> httpConfigs;
   final List<String> ormConfigs;
+  final List<String> reactivityConfigs;
   final String? httpScenariosPath;
   final Set<String> scenarioFilter;
   final bool quickHttp;
@@ -21,6 +24,7 @@ class Executor {
     this.validationConfigs = const [],
     this.httpConfigs = const [],
     this.ormConfigs = const [],
+    this.reactivityConfigs = const [],
     this.httpScenariosPath = 'configs/http/scenarios.yaml',
     this.scenarioFilter = const {},
     this.quickHttp = false,
@@ -35,6 +39,9 @@ class Executor {
     }
     if (ormConfigs.isNotEmpty) {
       await _runOrm();
+    }
+    if (reactivityConfigs.isNotEmpty) {
+      await _runReactivity();
     }
   }
 
@@ -310,6 +317,61 @@ class Executor {
         'runtime': 'AOT',
         'preflight': true,
         'warmup': true,
+        'memorySamplingMs': 250,
+        'memoryMetric': 'active-load RSS & Linux VmHWM',
+      },
+    );
+  }
+
+  Future<void> _runReactivity() async {
+    final runner = ReactivityRunner();
+    final results = <Map<String, dynamic>>[];
+    final packages = <Map<String, Object?>>[];
+    String? baselinePackage;
+
+    for (final path in reactivityConfigs) {
+      final configFile = File(path);
+      if (!configFile.existsSync()) {
+        print('Reactivity config not found at $path, skipping');
+        continue;
+      }
+      final config = ReactivityBenchmarkConfig.fromYaml(configFile);
+      if (config.isBaseline) {
+        baselinePackage = config.name;
+      }
+      packages.add({
+        ...config.metadata.toMap(nameField: 'name'),
+        'paradigm': config.paradigm,
+        if (config.isBaseline) 'baseline': true,
+      });
+
+      print('Starting reactivity benchmarks for ${config.name}...');
+      final result = await runner.run(config, quick: quickHttp);
+      results.add(result.toMap());
+      print('Reactivity benchmarks for ${config.name} completed successfully.');
+    }
+
+    ReactivityRunner.attachBaselineDeltas(
+      results,
+      baselinePackage: baselinePackage,
+    );
+
+    print('All reactivity benchmarks completed.');
+    _writeTrackResults(
+      outputPath: 'docs/data/results-reactivity.json',
+      trackId: 'reactivity',
+      results: results,
+      packages: packages,
+      extra: {
+        if (baselinePackage != null) 'baselinePackage': baselinePackage,
+      },
+      methodology: const {
+        'runtime': 'AOT',
+        'preflight': true,
+        'warmupMs': 150,
+        'rounds': 5,
+        'roundMs': 150,
+        'randomizedOrder': true,
         'memorySamplingMs': 250,
         'memoryMetric': 'active-load RSS & Linux VmHWM',
       },

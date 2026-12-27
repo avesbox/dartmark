@@ -1,0 +1,11 @@
+name: mobx_bench
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  reactivity_bench_core:
+    path: ../shared
+  mobx: ^2.8.1

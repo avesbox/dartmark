@@ -1,0 +1,14 @@
+name: signals_core
+paradigm: signals
+projectPath: frameworks/reactivity/signals_core
+version: 7.0.0
+description: Fine-grained reactive primitives (signal, computed, effect, batch) built on Preact Signals for Dart.
+publisher: rodydavis.com
+publisherUrl: https://rodydavis.com
+homepage: https://dartsignals.dev
+repository: https://github.com/rodydavis/signals.dart
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

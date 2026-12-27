@@ -1,0 +1,14 @@
+name: riverpod
+paradigm: container
+projectPath: frameworks/reactivity/riverpod
+version: 3.5.0
+description: Compile-safe reactive caching and dependency injection container (ProviderContainer, NotifierProvider, Provider) for Dart.
+publisher: dash-overflow.net
+publisherUrl: https://dash-overflow.net
+homepage: https://riverpod.dev
+repository: https://github.com/rrousselGit/riverpod
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

@@ -1,5 +1,5 @@
 framework: relic
-projectPath: frameworks/relic
+projectPath: frameworks/web/relic
 description: A lightweight and flexible web server inspired by Shelf for building APIs and backend services.
 publisher: serverpod.dev
 publisherUrl: https://serverpod.dev

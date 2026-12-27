@@ -98,6 +98,7 @@ export default defineConfig({
     nav: [
       { text: 'Web Frameworks', link: '/web/' },
       { text: 'Validation', link: '/validation/' },
+      { text: 'Reactivity', link: '/reactivity/' },
     ],
     sidebar: [],
     socialLinks: [

@@ -1,0 +1,11 @@
+name: state_beacon_core_bench
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  reactivity_bench_core:
+    path: ../shared
+  state_beacon_core: ^3.1.5

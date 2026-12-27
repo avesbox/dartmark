@@ -1,0 +1,11 @@
+name: signals_core_bench
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  reactivity_bench_core:
+    path: ../shared
+  signals_core: ^7.0.0

@@ -1,0 +1,14 @@
+name: rxdart
+paradigm: stream
+projectPath: frameworks/reactivity/rxdart
+version: 0.28.0
+description: ReactiveX extensions for Dart Streams (BehaviorSubject, Rx.combineLatest, Rx.combineLatestList).
+publisher: reactive.io
+publisherUrl: https://github.com/ReactiveX/rxdart
+homepage: https://github.com/ReactiveX/rxdart
+repository: https://github.com/ReactiveX/rxdart
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

@@ -1,0 +1,14 @@
+name: mobx
+paradigm: signals
+projectPath: frameworks/reactivity/mobx
+version: 2.8.1
+description: Transparent functional reactive programming (Observable, Computed, Reaction, Action) for Dart.
+publisher: mobx.netlify.app
+publisherUrl: https://mobx.netlify.app
+homepage: https://mobx.netlify.app
+repository: https://github.com/mobxjs/mobx.dart
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

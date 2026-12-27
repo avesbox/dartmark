@@ -1,5 +1,5 @@
 framework: shelf
-projectPath: frameworks/shelf
+projectPath: frameworks/web/shelf
 version: 1.4.3
 description: A model for web server middleware that encourages composition and easy reuse. 
 publisher: dart.dev

@@ -141,11 +141,7 @@ class ProcessMemoryMonitor {
         final line = (result.stdout as String).trim();
         final parts = line.split(',');
         if (parts.length >= 5) {
-          final memStr = parts[4]
-              .replaceAll('"', '')
-              .replaceAll(' K', '')
-              .replaceAll(',', '')
-              .trim();
+          final memStr = parts[4].replaceAll(RegExp(r'[^0-9]'), '');
           final kb = int.tryParse(memStr);
           if (kb != null) {
             final bytes = kb * 1024;

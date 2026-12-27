@@ -1,5 +1,5 @@
 framework: dart_frog
-projectPath: frameworks/dart_frog
+projectPath: frameworks/web/dart_frog
 description: A fast, minimalistic backend framework for Dart
 publisher: dart-frog.dev
 publisherUrl: https://dart-frog.dev

@@ -5,10 +5,15 @@ import 'package:dartmark/src/executor.dart';
 Future<void> main(List<String> arguments) async {
   final flags = arguments.where((a) => a.startsWith('--')).toList();
   final hasTrackFlag = flags.any(
-    (a) => a == '--http' || a == '--validation' || a == '--orm',
+    (a) =>
+        a == '--http' ||
+        a == '--validation' ||
+        a == '--orm' ||
+        a == '--reactivity',
   );
   final runAll = !hasTrackFlag;
   final frameworkFilter = _parseCsvOption(arguments, '--framework=');
+  final packageFilter = _parseCsvOption(arguments, '--package=');
   final scenarioFilter = _parseCsvOption(arguments, '--scenario=');
   final quickHttp = arguments.contains('--quick');
 
@@ -21,10 +26,17 @@ Future<void> main(List<String> arguments) async {
   final ormConfigs = (runAll || arguments.contains('--orm'))
       ? _discoverOrmConfigs()
       : const <String>[];
+  final reactivityConfigs = (runAll || arguments.contains('--reactivity'))
+      ? _discoverReactivityConfigs(
+          packageFilter:
+              packageFilter.isNotEmpty ? packageFilter : frameworkFilter,
+        )
+      : const <String>[];
   final Executor executor = Executor(
     validationConfigs: validationConfigs,
     httpConfigs: httpConfigs,
     ormConfigs: ormConfigs,
+    reactivityConfigs: reactivityConfigs,
     scenarioFilter: scenarioFilter,
     quickHttp: quickHttp,
   );
@@ -119,6 +131,34 @@ List<String> _discoverOrmConfigs() {
   }
   print(
     'Discovered ${configs.length} ORM benchmark configuration(s) in ${configsDir.path}.',
+  );
+  return configs;
+}
+
+List<String> _discoverReactivityConfigs({Set<String> packageFilter = const {}}) {
+  final configsDir = Directory('configs/reactivity');
+  if (!configsDir.existsSync()) {
+    return const [];
+  }
+  final files = configsDir.listSync();
+  final configs = <String>[];
+  if (files.isEmpty) {
+    print('No reactivity benchmark configurations found in ${configsDir.path}.');
+    return const [];
+  }
+  for (final file in files) {
+    if (file is File && file.path.toLowerCase().endsWith('.yaml')) {
+      final fileName = file.uri.pathSegments.last.toLowerCase();
+      final stem = fileName.substring(0, fileName.length - 5);
+      if (packageFilter.isNotEmpty && !packageFilter.contains(stem)) {
+        continue;
+      }
+      configs.add(file.path);
+    }
+  }
+  configs.sort();
+  print(
+    'Discovered ${configs.length} reactivity benchmark configuration(s) in ${configsDir.path}.',
   );
   return configs;
 }

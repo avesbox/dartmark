@@ -1,0 +1,14 @@
+name: bloc
+paradigm: stream
+projectPath: frameworks/reactivity/bloc
+version: 9.2.2
+description: Predictable state management library implementing the BLoC / Cubit pattern on Dart streams.
+publisher: bloclibrary.dev
+publisherUrl: https://bloclibrary.dev
+homepage: https://bloclibrary.dev
+repository: https://github.com/felangel/bloc
+build:
+  command: dart
+  args: ["compile", "exe", "bin/bench.dart", "-o", "bin/bench.exe"]
+run:
+  command: bin/bench.exe

@@ -1,6 +1,6 @@
 framework: dart_io
 baseline: true
-projectPath: frameworks/dart_io
+projectPath: frameworks/web/dart_io
 description: The standard Dart HTTP server implementation, using the `dart:io` library.
 publisher: dart.dev
 publisherUrl: https://dart.dev
