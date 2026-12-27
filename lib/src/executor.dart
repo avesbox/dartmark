@@ -180,6 +180,7 @@ class Executor {
     final runner = HttpRunner();
     final results = <Map<String, dynamic>>[];
     final libraries = <Map<String, Object?>>[];
+    String? baselineFramework;
 
     final scenariosFile =
         httpScenariosPath != null ? File(httpScenariosPath!) : null;
@@ -197,7 +198,13 @@ class Executor {
         continue;
       }
       final config = HttpBenchmarkConfig.fromYaml(configFile);
-      libraries.add(config.metadata.toMap(nameField: 'framework'));
+      if (config.isBaseline) {
+        baselineFramework = config.framework;
+      }
+      libraries.add({
+        ...config.metadata.toMap(nameField: 'framework'),
+        if (config.isBaseline) 'baseline': true,
+      });
       final buildSize = await runner.build(config);
 
       if (activeScenarios.isEmpty) {
@@ -251,6 +258,8 @@ class Executor {
       }
     }
 
+    attachBaselineDeltas(results, baselineFramework: baselineFramework);
+
     print('All HTTP benchmarks completed.');
     _writeTrackResults(
       outputPath: 'docs/data/results-http.json',
@@ -258,6 +267,7 @@ class Executor {
       results: results,
       packages: libraries,
       extra: {
+        if (baselineFramework != null) 'baselineFramework': baselineFramework,
         if (activeScenarios.isNotEmpty)
           'scenarios': activeScenarios.map((s) => s.toMetadataMap()).toList(),
       },
@@ -304,5 +314,42 @@ class Executor {
         'memoryMetric': 'active-load RSS & Linux VmHWM',
       },
     );
+  }
+
+  /// Annotates each HTTP result map with `vsBaselinePct` relative to the
+  /// matching `(scenario, concurrency)` baseline entry.
+  static void attachBaselineDeltas(
+    List<Map<String, dynamic>> results, {
+    String? baselineFramework,
+  }) {
+    final baselineByKey = <String, double>{};
+    for (final r in results) {
+      final isBase = r['isBaseline'] == true ||
+          (baselineFramework != null && r['framework'] == baselineFramework);
+      if (!isBase) continue;
+      final key = '${r['scenario'] ?? ''}::${r['concurrency']}';
+      final rps = (r['rps'] as num?)?.toDouble();
+      if (rps != null && rps > 0) {
+        baselineByKey[key] = rps;
+      }
+    }
+    if (baselineByKey.isEmpty) return;
+
+    for (final r in results) {
+      final isBase = r['isBaseline'] == true ||
+          (baselineFramework != null && r['framework'] == baselineFramework);
+      if (isBase) {
+        r['vsBaselinePct'] = 0.0;
+        continue;
+      }
+      final key = '${r['scenario'] ?? ''}::${r['concurrency']}';
+      final rps = (r['rps'] as num?)?.toDouble();
+      if (rps == null) continue;
+      final delta =
+          HttpBenchmarkResult.computeVsBaselinePct(rps, baselineByKey[key]);
+      if (delta != null) {
+        r['vsBaselinePct'] = delta;
+      }
+    }
   }
 }

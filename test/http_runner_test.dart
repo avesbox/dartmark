@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartmark/src/executor.dart';
 import 'package:dartmark/src/http_config.dart';
 import 'package:dartmark/src/http_runner.dart';
 import 'package:dartmark/src/orm_config.dart';
@@ -168,6 +169,44 @@ RssAnon:\t   18000 kB
       expect(parsed.rps, 12345.0);
       expect(parsed.errors, 5);
       expect(parsed.stability, closeTo(2.0, 0.0001));
+    });
+
+    test('marks dart_io as baseline and computes signed vsBaselinePct deltas',
+        () {
+      final dartIo =
+          HttpBenchmarkConfig.fromYaml(File('configs/http/dart_io.yaml'));
+      final serinus =
+          HttpBenchmarkConfig.fromYaml(File('configs/http/serinus.yaml'));
+      expect(dartIo.isBaseline, isTrue);
+      expect(serinus.isBaseline, isFalse);
+
+      final rows = <Map<String, dynamic>>[
+        {
+          'framework': 'dart_io',
+          'isBaseline': true,
+          'scenario': 'plaintext',
+          'concurrency': 32,
+          'rps': 10000.0,
+        },
+        {
+          'framework': 'serinus',
+          'scenario': 'plaintext',
+          'concurrency': 32,
+          'rps': 8500.0,
+        },
+        {
+          'framework': 'dox',
+          'scenario': 'plaintext',
+          'concurrency': 32,
+          'rps': 11250.0,
+        },
+      ];
+
+      Executor.attachBaselineDeltas(rows, baselineFramework: 'dart_io');
+
+      expect(rows[0]['vsBaselinePct'], 0.0);
+      expect(rows[1]['vsBaselinePct'], -15.0);
+      expect(rows[2]['vsBaselinePct'], 12.5);
     });
   });
 }

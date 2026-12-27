@@ -4,7 +4,7 @@ import { Mapper } from '../benchmarks/benchmarks'
 
 const topHttp = computed(() => Mapper.instance.getBenchmarksForBackend()[0])
 const topValidation = computed(() => Mapper.instance.getBenchmarksForValidation()[0])
-const httpCount = computed(() => Mapper.instance.backendBenchmarks?.packages?.length ?? 0)
+const httpCount = computed(() => Mapper.instance.getFrameworkPackages().length)
 const validationCount = computed(() => Mapper.instance.validationBenchmarks?.packages?.length ?? 0)
 const dartVersion = computed(
   () => (Mapper.instance.validationBenchmarks?.dart ?? Mapper.instance.backendBenchmarks?.dart ?? 'Dart').split(' ')[0],

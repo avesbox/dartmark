@@ -29,10 +29,10 @@ packages:
     dependency: "direct main"
     description:
       name: serinus
-      sha256: c14088edeaa1299312e23ba4c0f4bcca279efe418570a933a974587d8fc448e8
+      sha256: "8b15d185b4fb3fe75c10902b0320754b8133b1712a7df94f8c2bab5b3a69cda1"
       url: "https://pub.dev"
     source: hosted
-    version: "3.0.0-dev.2"
+    version: "3.0.0-dev.3"
   serinus_lint:
     dependency: "direct dev"
     description:

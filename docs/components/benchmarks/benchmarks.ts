@@ -13,6 +13,8 @@ export type HttpScenario = {
 
 type HttpResult = {
 	framework: string;
+	isBaseline?: boolean;
+	vsBaselinePct?: number | null;
 	scenario?: string;
 	scenarioName?: string;
 	method?: string;
@@ -46,6 +48,7 @@ type HttpBenchmarks = {
 	id: string;
 	results: HttpResult[];
 	scenarios?: HttpScenario[];
+	baselineFramework?: string;
 	date: string;
 	dart: string;
 	cpu?: string;
@@ -70,6 +73,7 @@ export type ValidationPackage = {
 
 export type HttpPackage = {
 	framework: string
+	baseline?: boolean
 	version: string
 	description: string
 	publisher: string
@@ -152,6 +156,51 @@ export class Mapper {
      * Finally, any singleton can define some business logic, which can be
      * executed on its instance.
      */
+	public getBaselineFrameworkId(): string {
+		if (this.backendBenchmarks?.baselineFramework) {
+			return this.backendBenchmarks.baselineFramework;
+		}
+		const marked = this.backendBenchmarks?.packages?.find((p) => p.baseline)?.framework;
+		if (marked) return marked;
+		const hasDartIo = this.backendBenchmarks?.results?.some((r) => r.framework === 'dart_io');
+		return hasDartIo ? 'dart_io' : '';
+	}
+
+	public isBaselineFramework(framework: string): boolean {
+		const baselineId = this.getBaselineFrameworkId();
+		return baselineId !== '' && framework === baselineId;
+	}
+
+	public getFrameworkPackages(): HttpPackage[] {
+		return (this.backendBenchmarks?.packages || []).filter(
+			(p) => !p.baseline && !this.isBaselineFramework(p.framework),
+		);
+	}
+
+	public getBaselineResult(concurrency?: number, scenario?: string): HttpResult | undefined {
+		const baselineId = this.getBaselineFrameworkId();
+		if (!baselineId) return undefined;
+		const results = this.backendBenchmarks?.results || [];
+		return results.find(
+			(r) =>
+				(r.isBaseline || r.framework === baselineId) &&
+				(concurrency == null || r.concurrency === concurrency) &&
+				(scenario == null || r.scenario == null || r.scenario === scenario),
+		);
+	}
+
+	public computeVsBaselinePct(result: HttpResult): number | null {
+		if (this.isBaselineFramework(result.framework) || result.isBaseline) {
+			return 0;
+		}
+		if (typeof result.vsBaselinePct === 'number' && Number.isFinite(result.vsBaselinePct)) {
+			return result.vsBaselinePct;
+		}
+		const base = this.getBaselineResult(result.concurrency, result.scenario);
+		if (!base || !base.rps || base.rps <= 0) return null;
+		return Number((((result.rps - base.rps) / base.rps) * 100).toFixed(2));
+	}
+
 	public getAvailableHttpScenarios(): HttpScenario[] {
 		const configured = this.backendBenchmarks?.scenarios;
 		if (configured && configured.length > 0) return configured;
@@ -174,6 +223,9 @@ export class Mapper {
 		const resolvedScenario = scenario ?? scenarios[0]?.id;
 		const resolvedConcurrency = concurrency ?? this.getAvailableHttpConcurrencies()[0];
 		const results = allResults.filter((result) => {
+			if (result.isBaseline || this.isBaselineFramework(result.framework)) {
+				return false;
+			}
 			if (resolvedScenario != null && result.scenario != null && result.scenario !== resolvedScenario) {
 				return false;
 			}
@@ -182,7 +234,9 @@ export class Mapper {
 			}
 			return true;
 		});
-		const sortedResults = [...results].sort((a, b) => b.rps - a.rps);
+		const sortedResults = [...results]
+			.sort((a, b) => b.rps - a.rps)
+			.map((r) => ({ ...r, vsBaselinePct: this.computeVsBaselinePct(r) }));
 		for (let i = 0; i < sortedResults.length; i++) {
 			sortedResults[i].rpsPercentage = sortedResults[0]?.rps > 0
 				? (sortedResults[i].rps / sortedResults[0].rps) * 100

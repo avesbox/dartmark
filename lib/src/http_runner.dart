@@ -7,6 +7,8 @@ import 'package:dartmark/src/package.dart';
 
 class HttpBenchmarkResult {
   final String framework;
+  final bool isBaseline;
+  final double? vsBaselinePct;
   final String scenario;
   final String scenarioName;
   final String method;
@@ -33,6 +35,8 @@ class HttpBenchmarkResult {
 
   HttpBenchmarkResult({
     required this.framework,
+    this.isBaseline = false,
+    this.vsBaselinePct,
     required this.scenario,
     required this.scenarioName,
     required this.method,
@@ -58,8 +62,18 @@ class HttpBenchmarkResult {
     required this.throughput,
   });
 
+  /// Computes signed percentage gain/loss in RPS relative to [baselineRps]
+  /// (e.g. `+12.5` means 12.5% faster than baseline; `-15.0` means 15% slower).
+  static double? computeVsBaselinePct(double rps, double? baselineRps) {
+    if (baselineRps == null || baselineRps <= 0) return null;
+    final pct = ((rps - baselineRps) / baselineRps) * 100.0;
+    return double.parse(pct.toStringAsFixed(2));
+  }
+
   Map<String, dynamic> toMap() => {
         'framework': framework,
+        if (isBaseline) 'isBaseline': true,
+        if (vsBaselinePct != null) 'vsBaselinePct': vsBaselinePct,
         'scenario': scenario,
         'scenarioName': scenarioName,
         'method': method,
@@ -400,6 +414,7 @@ class HttpRunner {
 
     return HttpBenchmarkResult(
       framework: config.framework,
+      isBaseline: config.isBaseline,
       scenario: scenario?.id ?? 'echo',
       scenarioName: scenario?.name ?? 'JSON Echo',
       method: config.http.method,

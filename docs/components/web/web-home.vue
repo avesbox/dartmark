@@ -12,6 +12,7 @@ interface ToggleableColumn extends Column {
 const allColumns: ToggleableColumn[] = [
   { key: 'name', label: 'Package', default: true },
   { key: 'rps', label: 'RPS', align: 'right', sortable: true, sortDirection: 'desc', default: true },
+  { key: 'vsBaselinePct', label: 'VS DART:IO', align: 'right', sortable: true, sortDirection: 'desc', default: true },
   { key: 'stability', label: 'STABILITY', align: 'right', sortable: true, sortDirection: 'asc', default: true },
   { key: 'latency', label: 'LATENCY', align: 'right', sortable: true, sortDirection: 'asc', default: true },
   { key: 'tailLatency', label: 'P99', align: 'right', sortable: true, sortDirection: 'asc' },
@@ -56,6 +57,22 @@ const availableConcurrencies = computed<number[]>(() => {
 
 const data = computed(() => {
   return allData.value.filter((record) => {
+    if (record.isBaseline) return false
+    if (selectedScenario.value != null && record.scenario != null && record.scenario !== selectedScenario.value) {
+      return false
+    }
+    if (selectedConcurrency.value != null && record.concurrency !== selectedConcurrency.value) {
+      return false
+    }
+    return true
+  })
+})
+
+const baselineId = computed(() => Mapper.instance.getBaselineFrameworkId())
+
+const baselineRow = computed(() => {
+  return allData.value.find((record) => {
+    if (!record.isBaseline) return false
     if (selectedScenario.value != null && record.scenario != null && record.scenario !== selectedScenario.value) {
       return false
     }
@@ -75,15 +92,21 @@ const comparePackages = computed<ComparePackageOption[]>(() => {
       }
       return selectedConcurrency.value == null || r.concurrency === selectedConcurrency.value
     })
-    .sort((a, b) => b.rps - a.rps)
+    .sort((a, b) => {
+      const aBase = a.isBaseline || Mapper.instance.isBaselineFramework(a.framework)
+      const bBase = b.isBaseline || Mapper.instance.isBaselineFramework(b.framework)
+      if (aBase !== bBase) return aBase ? 1 : -1
+      return b.rps - a.rps
+    })
   const seen = new Set<string>()
   const list: ComparePackageOption[] = []
   for (const r of byRps) {
     if (seen.has(r.framework)) continue
     seen.add(r.framework)
+    const isBase = r.isBaseline || Mapper.instance.isBaselineFramework(r.framework)
     list.push({
       id: r.framework,
-      version: r.version ? `v${r.version}` : undefined,
+      version: isBase ? 'baseline' : (r.version ? `v${r.version}` : undefined),
       href: '/web/' + r.framework,
     })
   }
@@ -157,13 +180,20 @@ const compareGroups = computed<CompareGroup[]>(() => {
   ]
 })
 
-const openCompareFor = (framework: string) => {
+const openCompareFor = (framework: string, opponent?: string) => {
   const ids = comparePackages.value.map((p) => p.id)
   compareLeft.value = framework
-  if (!compareRight.value || compareRight.value === framework) {
+  if (opponent && ids.includes(opponent) && opponent !== framework) {
+    compareRight.value = opponent
+  } else if (!compareRight.value || compareRight.value === framework) {
     compareRight.value = ids.find((id) => id !== framework) ?? framework
   }
   viewMode.value = 'compare'
+}
+
+const formatDeltaPct = (val: unknown) => {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 'N/A'
+  return `${val > 0 ? '+' : ''}${val.toFixed(1)}%`
 }
 
 const syncUrl = () => {
@@ -245,8 +275,11 @@ onMounted(() => {
   const http = Mapper.instance.backendBenchmarks
   const records = http?.results || []
   for (const record of records) {
+    const isBase = Boolean(record.isBaseline || Mapper.instance.isBaselineFramework(record.framework))
     allData.value.push({
       name: record.framework,
+      isBaseline: isBase,
+      vsBaselinePct: Mapper.instance.computeVsBaselinePct(record),
       scenario: record.scenario ?? null,
       scenarioName: record.scenarioName ?? record.scenario ?? null,
       coldStart: record.coldStartMs,
@@ -290,7 +323,12 @@ onMounted(() => {
       r.concurrency === selectedConcurrency.value &&
       (selectedScenario.value == null || r.scenario == null || r.scenario === selectedScenario.value),
     )
-    .sort((a, b) => b.rps - a.rps)
+    .sort((a, b) => {
+      const aBase = a.isBaseline || Mapper.instance.isBaselineFramework(a.framework)
+      const bBase = b.isBaseline || Mapper.instance.isBaselineFramework(b.framework)
+      if (aBase !== bBase) return aBase ? 1 : -1
+      return b.rps - a.rps
+    })
     .map((r) => r.framework)
   const params = new URLSearchParams(window.location.search)
   const reqA = params.get('compare') ?? params.get('a')
@@ -421,6 +459,28 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <div v-if="viewMode === 'leaderboard' && baselineRow" class="dm-baseline-bar">
+      <div class="dm-baseline-left">
+        <span class="dm-baseline-badge">BASELINE</span>
+        <a :href="baselineRow.nameUrl" class="dm-pkg-link">{{ baselineRow.name }}</a>
+        <span class="dm-baseline-note">Reference floor (excluded from rankings)</span>
+      </div>
+      <div class="dm-baseline-metrics">
+        <span><strong>{{ Number(baselineRow.rps).toLocaleString(undefined, { maximumFractionDigits: 0 }) }}</strong> <span class="dm-unit">req/s</span></span>
+        <span><strong>{{ baselineRow.latency }}</strong> <span class="dm-unit">ms avg</span></span>
+        <span><strong>{{ baselineRow.tailLatency }}</strong> <span class="dm-unit">ms p99</span></span>
+        <span><strong>{{ baselineRow.memory }}</strong> <span v-if="baselineRow.memory !== 'N/A'" class="dm-unit">MB</span></span>
+        <button
+          v-if="data.length > 0 && baselineId"
+          type="button"
+          class="dm-row-cmp"
+          @click="openCompareFor(data[0].name, baselineId)"
+        >
+          Compare vs {{ baselineId }}
+        </button>
+      </div>
+    </div>
+
     <ComparePanel
       v-if="viewMode === 'compare' && comparePackages.length >= 2"
       eyebrow="HEAD-TO-HEAD · WEB FRAMEWORKS"
@@ -471,6 +531,14 @@ onBeforeUnmount(() => {
       </template>
       <template #cell-rps="{ record, value }">
         {{ value }} <span class="dm-unit">{{ record.rps_unit }}</span>
+      </template>
+      <template #cell-vsBaselinePct="{ value }">
+        <span
+          class="dm-delta-cell"
+          :class="typeof value === 'number' ? (value >= 0 ? 'is-gain' : 'is-loss') : ''"
+        >
+          {{ formatDeltaPct(value) }}
+        </span>
       </template>
       <template #cell-stability="{ record, value }">
         {{ value }}<span class="dm-unit">{{ record.stability_unit }}</span>
@@ -628,6 +696,56 @@ onBeforeUnmount(() => {
 .dm-unit {
   font-size: 11px;
   color: var(--vp-c-text-3);
+}
+.dm-baseline-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border: 1px dashed var(--vp-c-divider);
+  border-radius: 10px;
+  background: var(--vp-c-bg-soft);
+  font-size: 13px;
+}
+.dm-baseline-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dm-baseline-badge {
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.dm-baseline-note {
+  font-size: 12px;
+  color: var(--vp-c-text-3);
+}
+.dm-baseline-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-1);
+}
+.dm-delta-cell {
+  font-weight: 600;
+}
+.dm-delta-cell.is-gain {
+  color: var(--vp-c-green-1, #16a34a);
+}
+.dm-delta-cell.is-loss {
+  color: var(--vp-c-text-2);
 }
 .dm-help-icon {
   color: var(--vp-c-text-3);

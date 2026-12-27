@@ -338,6 +338,7 @@ class OhaConfig {
 class HttpBenchmarkConfig {
   final PackageMetadata metadata;
   final String projectPath;
+  final bool isBaseline;
   final HttpBuildConfig build;
   final HttpRunConfig run;
   final HttpConfig http;
@@ -347,6 +348,7 @@ class HttpBenchmarkConfig {
   HttpBenchmarkConfig({
     required this.metadata,
     required this.projectPath,
+    this.isBaseline = false,
     required this.build,
     required this.run,
     required this.http,
@@ -360,6 +362,7 @@ class HttpBenchmarkConfig {
   HttpBenchmarkConfig copyWith({
     PackageMetadata? metadata,
     String? projectPath,
+    bool? isBaseline,
     HttpBuildConfig? build,
     HttpRunConfig? run,
     HttpConfig? http,
@@ -369,6 +372,7 @@ class HttpBenchmarkConfig {
     return HttpBenchmarkConfig(
       metadata: metadata ?? this.metadata,
       projectPath: projectPath ?? this.projectPath,
+      isBaseline: isBaseline ?? this.isBaseline,
       build: build ?? this.build,
       run: run ?? this.run,
       http: http ?? this.http,
@@ -410,6 +414,7 @@ class HttpBenchmarkConfig {
     return HttpBenchmarkConfig(
       metadata: PackageMetadata.fromYaml(yaml, nameKey: 'framework'),
       projectPath: yaml['projectPath'] as String,
+      isBaseline: yaml['baseline'] as bool? ?? false,
       build: HttpBuildConfig.fromYaml(yaml['build'] as YamlMap),
       run: HttpRunConfig.fromYaml(yaml['run'] as YamlMap),
       http: HttpConfig.fromYaml(yaml['http'] as YamlMap),

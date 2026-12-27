@@ -3,7 +3,12 @@ import { computed, ref } from 'vue'
 import { Mapper } from '../benchmarks/benchmarks'
 
 const benchmarks = ref(Mapper.instance.getBenchmarksForBackend() || [])
-const totalPackages = computed(() => Mapper.instance.backendBenchmarks?.packages?.length ?? 0)
+const totalPackages = computed(() => Mapper.instance.getFrameworkPackages().length)
+
+const formatVsBaseline = (pct?: number | null) => {
+  if (pct == null || !Number.isFinite(pct)) return 'N/A'
+  return `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`
+}
 
 const specs = computed(() => {
   const http = Mapper.instance.backendBenchmarks
@@ -51,6 +56,12 @@ const specs = computed(() => {
           <div class="dm-metric-row">
             <span>RPS</span>
             <strong>{{ Math.round(result.rps).toLocaleString() }} req/s</strong>
+          </div>
+          <div v-if="result.vsBaselinePct != null" class="dm-metric-row">
+            <span>vs dart:io</span>
+            <strong :class="result.vsBaselinePct >= 0 ? 'is-gain' : 'is-loss'">
+              {{ formatVsBaseline(result.vsBaselinePct) }}
+            </strong>
           </div>
           <div class="dm-metric-row">
             <span>Peak Memory</span>
@@ -140,6 +151,12 @@ const specs = computed(() => {
 .dm-metric-row strong {
   color: var(--vp-c-text-1);
   font-weight: 600;
+}
+.dm-metric-row strong.is-gain {
+  color: var(--vp-c-green-1, #16a34a);
+}
+.dm-metric-row strong.is-loss {
+  color: var(--vp-c-text-2);
 }
 .dm-bar-track {
   width: 100%;

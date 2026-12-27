@@ -24,6 +24,10 @@ const concurrencyDropdownRef = ref<HTMLElement | null>(null)
 const selectedScenarioMeta = computed(() =>
   availableScenarios.value.find((s) => s.id === selectedScenario.value),
 )
+const baselineId = computed(() => Mapper.instance.getBaselineFrameworkId())
+const isBaselinePkg = computed(() =>
+  Boolean(pkg.value && (pkg.value.baseline || Mapper.instance.isBaselineFramework(pkg.value.framework))),
+)
 
 const formatMb = (bytes?: number) => (bytes && bytes > 0 ? (bytes / (1024 * 1024)).toFixed(2) : 'N/A')
 
@@ -53,6 +57,22 @@ const updateStats = () => {
 
   const nextStats: StatItem[] = [
     { key: 'rps', label: 'Requests / sec', value: Number(rec.rps).toFixed(2), unit: 'req/s' },
+  ]
+
+  if (!isBaselinePkg.value) {
+    const vsBaselinePct = Mapper.instance.computeVsBaselinePct(rec)
+    if (vsBaselinePct != null) {
+      nextStats.push({
+        key: 'vsBaselinePct',
+        label: `vs ${baselineId.value || 'dart_io'} Baseline`,
+        value: `${vsBaselinePct > 0 ? '+' : ''}${vsBaselinePct.toFixed(1)}`,
+        unit: '%',
+        description: `Throughput gain or overhead relative to the raw ${baselineId.value || 'dart_io'} baseline for the same scenario and concurrency.`,
+      })
+    }
+  }
+
+  nextStats.push(
     { key: 'coldStart', label: 'Cold Start', value: rec.coldStartMs.toFixed(0), unit: 'ms' },
     {
       key: 'stability',
@@ -72,7 +92,7 @@ const updateStats = () => {
       unit: rec.memoryUsedBytes ? 'MB' : '',
       description: 'Peak resident set size (RSS / Linux VmHWM) observed while the server handled active load.',
     },
-  ]
+  )
 
   if (rec.avgMemoryUsedBytes && rec.avgMemoryUsedBytes > 0) {
     nextStats.push({
@@ -146,13 +166,20 @@ onBeforeUnmount(() => {
   <section class="dm-shell dm-page-head">
     <div class="dm-head-grid">
       <div>
-        <p class="dm-eyebrow">WEB FRAMEWORK · v{{ pkg?.version ?? 'unknown' }}</p>
+        <p class="dm-eyebrow">{{ isBaselinePkg ? 'REFERENCE BASELINE' : 'WEB FRAMEWORK' }} · v{{ pkg?.version ?? 'unknown' }}</p>
         <h1 class="dm-serif-title">{{ pkg?.framework }}</h1>
       </div>
       <p class="dm-lead">{{ pkg?.description }}</p>
     </div>
 
     <div class="dm-links">
+      <a
+        v-if="pkg?.framework && !isBaselinePkg && baselineId"
+        :href="'/web/?a=' + encodeURIComponent(pkg.framework) + '&b=' + encodeURIComponent(baselineId)"
+        class="dm-pill"
+      >
+        ⇄ Compare vs {{ baselineId }}
+      </a>
       <a
         v-if="pkg?.framework"
         :href="'/web/?compare=' + encodeURIComponent(pkg.framework)"

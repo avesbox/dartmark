@@ -97,27 +97,27 @@ Map<String, Object?> _buildFeed(int rawLimit) {
 FutureOr<Response> _requestIdMiddleware(
   RequestContext<Object?> ctx,
   Next next,
-) async {
+) {
   final requestId = ctx.header('x-request-id') ?? 'generated';
   ctx.set(_requestIdKey, requestId);
   ctx.res.header('x-request-id', requestId);
-  return await next(ctx);
+  return next(ctx);
 }
 
 FutureOr<Response> _corsMiddleware(
   RequestContext<Object?> ctx,
   Next next,
-) async {
+) {
   final origin = ctx.header('origin') ?? '*';
   ctx.res.header('access-control-allow-origin', origin);
   ctx.res.vary('Origin');
-  return await next(ctx);
+  return next(ctx);
 }
 
 FutureOr<Response> _authMiddleware(
   RequestContext<Object?> ctx,
   Next next,
-) async {
+) {
   if (ctx.header('authorization') != 'Bearer bench-secret-token') {
     return Response.json(
       const {'error': 'unauthorized'},
@@ -126,19 +126,26 @@ FutureOr<Response> _authMiddleware(
   }
   ctx.set(_userIdKey, 'usr-100');
   ctx.set(_roleKey, 'admin');
-  return await next(ctx);
+  return next(ctx);
 }
 
 FutureOr<Response> _timingMiddleware(
   RequestContext<Object?> ctx,
   Next next,
-) async {
+) {
   final sw = Stopwatch()..start();
-  final response = await next(ctx);
+  final result = next(ctx);
+  if (result is Future<Response>) {
+    return result.then((response) {
+      sw.stop();
+      return response.withHeader(
+        'x-response-time-us',
+        '${sw.elapsedMicroseconds}',
+      );
+    });
+  }
   sw.stop();
-  final headers = response.headers.toMutable()
-    ..set('x-response-time-us', '${sw.elapsedMicroseconds}');
-  return response.copyWith(headers: headers.toImmutable());
+  return result.withHeader('x-response-time-us', '${sw.elapsedMicroseconds}');
 }
 
 class AppController extends Controller {

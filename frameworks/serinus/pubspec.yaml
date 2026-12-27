@@ -8,7 +8,7 @@ environment:
   sdk: '>=3.13.0 <4.0.0'
 
 dependencies:
-  serinus: 3.0.0-dev.2
+  serinus: 3.0.0-dev.3
 
 dev_dependencies:
   serinus_lint: ^0.1.1
