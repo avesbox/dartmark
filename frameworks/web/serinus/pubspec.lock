@@ -29,10 +29,18 @@ packages:
     dependency: "direct main"
     description:
       name: serinus
-      sha256: "8b15d185b4fb3fe75c10902b0320754b8133b1712a7df94f8c2bab5b3a69cda1"
+      sha256: f68de037706446ce906aab67ce4dbe0fd39d16a153e437fffbc5fda8d9eedc9c
       url: "https://pub.dev"
     source: hosted
-    version: "3.0.0-dev.3"
+    version: "3.0.0-dev.4"
+  serinus_contract:
+    dependency: transitive
+    description:
+      name: serinus_contract
+      sha256: e670bf80a9ff8b22c195231fbee1a7e5ee6e15d23a18e6c7dd5e65e6a4d2bda1
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   serinus_lint:
     dependency: "direct dev"
     description:
